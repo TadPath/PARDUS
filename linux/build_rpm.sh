@@ -82,7 +82,7 @@ printf '%s\n' \
   '' \
   'printf "%s\n" "[Desktop Entry]" "Type=Application" "Name=Pardus PCS Runner" "Comment=Run compiled PARDUS .dove program" "Exec=/usr/bin/pcs-cli %%f" "Icon=application-x-pardus-dove" "Terminal=true" "MimeType=application/x-pardus-dove;" "NoDisplay=true" > %{buildroot}%{_datadir}/applications/pardus-dove.desktop' \
   '' \
-  'printf "%s\n" "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" "<mime-info xmlns=\"http://www.freedesktop.org/standards/shared-mime-info">" "  <mime-type type=\"application/x-pardus-dove\">" "    <comment>Pardus Compiled PCS Program</comment>" "    <glob pattern=\"*.dove\"/>" "    <icon name=\"application-x-pardus-dove\"/>" "  </mime-type>" "</mime-info>" > %{buildroot}%{_datadir}/mime/packages/application-x-pardus-dove.xml' \
+  'printf "%s\n" '\''<?xml version="1.0" encoding="UTF-8"?>'\'' '\''<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">'\'' '\''  <mime-type type="application/x-pardus-dove">'\'' '\''    <comment>Pardus Compiled PCS Program</comment>'\'' '\''    <glob pattern="*.dove"/>'\'' '\''    <icon name="application-x-pardus-dove"/>'\'' '\''  </mime-type>'\'' '\''</mime-info>'\'' > %{buildroot}%{_datadir}/mime/packages/application-x-pardus-dove.xml' \
   '' \
   '%files' \
   '%{_bindir}/pardserver' \
