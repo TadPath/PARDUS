@@ -24,7 +24,7 @@ printf '%s\n' \
   "Release:        ${RELEASE}" \
   'Summary:        Remote (network) control robotics and vision automation suite' \
   'License:        GPL-3.0-or-later' \
-  'URL:            https://codeberg.org' \
+  'URL:            https://codeberg.org/TadPath/PARDUS' \
   'Source0:        %{name}-%{version}.tar.gz' \
   '' \
   'BuildRequires:  gcc, pkgconf-pkg-config, gtk4-devel, zeromq-devel, libsodium-devel, libpng-devel, libjpeg-turbo-devel, fontconfig-devel, pulseaudio-libs-devel, libX11-devel' \
@@ -82,7 +82,7 @@ printf '%s\n' \
   '' \
   'printf "%s\n" "[Desktop Entry]" "Type=Application" "Name=Pardus PCS Runner" "Comment=Run compiled PARDUS .dove program" "Exec=/usr/bin/pcs-cli %%f" "Icon=application-x-pardus-dove" "Terminal=true" "MimeType=application/x-pardus-dove;" "NoDisplay=true" > %{buildroot}%{_datadir}/applications/pardus-dove.desktop' \
   '' \
-  'printf "%s\n" "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" "<mime-info xmlns=\"http://freedesktop.org\">" "  <mime-type type=\"application/x-pardus-dove\">" "    <comment>Pardus Compiled PCS Program</comment>" "    <glob pattern=\"*.dove\"/>" "    <icon name=\"application-x-pardus-dove\"/>" "  </mime-type>" "</mime-info>" > %{buildroot}%{_datadir}/mime/packages/application-x-pardus-dove.xml' \
+  'printf "%s\n" "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" "<mime-info xmlns=\"http://www.freedesktop.org/standards/shared-mime-info">" "  <mime-type type=\"application/x-pardus-dove\">" "    <comment>Pardus Compiled PCS Program</comment>" "    <glob pattern=\"*.dove\"/>" "    <icon name=\"application-x-pardus-dove\"/>" "  </mime-type>" "</mime-info>" > %{buildroot}%{_datadir}/mime/packages/application-x-pardus-dove.xml' \
   '' \
   '%files' \
   '%{_bindir}/pardserver' \

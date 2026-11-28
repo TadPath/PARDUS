@@ -83,7 +83,7 @@ printf '%s\n' \
 
 printf '%s\n' \
   '<?xml version="1.0" encoding="UTF-8"?>' \
-  '<mime-info xmlns="http://freedesktop.org">' \
+  '<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">' \
   '  <mime-type type="application/x-pardus-dove">' \
   '    <comment>Pardus Compiled PCS Program</comment>' \
   '    <glob pattern="*.dove"/>' \
