@@ -45,6 +45,7 @@ echo "==> 2. Installing Manuals, AI Guides, PCS Samples, and Configs..."
 [ -d "AI" ]           && cp -R "AI" "$PKG_DIR/usr/share/pardus/"
 [ -d "PCS" ]          && cp -R "PCS" "$PKG_DIR/usr/share/pardus/"
 [ -d "User_Manuals" ] && cp -R "User_Manuals" "$PKG_DIR/usr/share/pardus/"
+chmod -R a+rX "$PKG_DIR/usr/share/pardus"
 
 for cfg in pardserver.config pardusers.txt server_identity.key pcscli.cfg; do
     if [ -f "$cfg" ]; then

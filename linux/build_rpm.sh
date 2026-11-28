@@ -66,6 +66,7 @@ printf '%s\n' \
   '[ -d "AI" ]           && cp -R "AI"           %{buildroot}%{_datadir}/pardus/' \
   '[ -d "PCS" ]          && cp -R "PCS"          %{buildroot}%{_datadir}/pardus/' \
   '[ -d "User_Manuals" ] && cp -R "User_Manuals" %{buildroot}%{_datadir}/pardus/' \
+  'chmod -R a+rX %{buildroot}%{_datadir}/pardus' \
   '' \
   'install -dm755 %{buildroot}%{_sysconfdir}/pardus' \
   'for cfg in pardserver.config pardusers.txt pcscli.cfg; do' \
