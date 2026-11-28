@@ -26675,7 +26675,7 @@ static int enumerate_menu(int fdx)
 
 static gboolean on_camset_show (GtkWidget *widget, GdkEvent  *event,  gpointer   data)
 {
- char ctrl_name[64],ctrl_value[10];
+ char ctrl_name[64],ctrl_value[32];
  char fname[PATH_MAX];
  int fdx,szidx,cfmt=0;
  gchar *gsdstr;
