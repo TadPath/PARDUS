@@ -39,6 +39,9 @@ gcc -O2 $GTK_CFLAGS -Wall \
     pardcap.c -o "$PKG_DIR/usr/bin/pardcap" \
     $GTK_LIBS -lm -lpng -ljpeg -lpulse-simple -lpulse -lfontconfig
 
+gcc -O2 -Wall \
+    aperta.c -o "$PKG_DIR/usr/bin/aperta"
+
 chmod 755 "$PKG_DIR/usr/bin/"*
 
 echo "==> 2. Installing Manuals, AI Guides, PCS Samples, and Configs..."
@@ -107,8 +110,9 @@ printf '%s\n' \
   "Depends: libgtk-4-1, libzmq5, libsodium23, libpng16-16 | libpng16-16t64, libjpeg8 | libjpeg62-turbo, libfontconfig1, libpulse0, libx11-6" \
   "Description: PARDUS Remote Robotics and Vision Automation Suite" \
   " Includes pardclient (GTK 4 GUI), pcs-cli (command-line runner)," \
-  " pardserver (network server), pardcap (camera capture), manuals," \
-  " AI coding references, and sample PCS/DOVE scripts." \
+  " pardserver (network server), pardcap (camera capture), aperta" \
+  " (aperture controller), manuals, AI coding references, and sample" \
+  " PCS/DOVE scripts." \
   > "$PKG_DIR/DEBIAN/control"
 
 printf '%s\n' \

@@ -33,7 +33,8 @@ printf '%s\n' \
   '%description' \
   'PARDUS Remote Robotics and Vision Automation Suite including pardclient' \
   '(GTK 4 GUI), pcs-cli (command-line runner), pardserver (network server),' \
-  'pardcap (camera capture), manuals, AI references, and sample scripts.' \
+  'pardcap (camera capture), aperta (aperture controller), manuals, AI' \
+  'references, and sample scripts.' \
   '' \
   '%prep' \
   '%autosetup' \
@@ -56,11 +57,14 @@ printf '%s\n' \
   '    pardcap.c -o pardcap \' \
   '    $GTK_LIBS -lm -lpng -ljpeg -lpulse-simple -lpulse -lfontconfig' \
   '' \
+  'gcc -O2 -Wall aperta.c -o aperta' \
+  '' \
   '%install' \
   'install -Dm755 pardserver %{buildroot}%{_bindir}/pardserver' \
   'install -Dm755 pardclient %{buildroot}%{_bindir}/pardclient' \
   'install -Dm755 pcs-cli    %{buildroot}%{_bindir}/pcs-cli' \
   'install -Dm755 pardcap    %{buildroot}%{_bindir}/pardcap' \
+  'install -Dm755 aperta     %{buildroot}%{_bindir}/aperta' \
   '' \
   'install -dm755 %{buildroot}%{_datadir}/pardus' \
   '[ -d "AI" ]           && cp -R "AI"           %{buildroot}%{_datadir}/pardus/' \
@@ -90,6 +94,7 @@ printf '%s\n' \
   '%{_bindir}/pardclient' \
   '%{_bindir}/pcs-cli' \
   '%{_bindir}/pardcap' \
+  '%{_bindir}/aperta' \
   '%{_datadir}/pardus' \
   '%{_datadir}/applications/pardus.desktop' \
   '%{_datadir}/applications/pardus-dove.desktop' \

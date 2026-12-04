@@ -9,7 +9,6 @@ For the very latest updates see the [PARDUS project Codeberg repo](https://codeb
 
 ___
 
-
 # Notes on the programs
 
 ## array_test.pcs
@@ -77,8 +76,9 @@ A script that demonstrated the use of the Millis system variable and millidurati
 An example practical microscopy script for measuring minimum incremental motion (MIM) of the PUMA CNC stage.
 ⚠️ **Warning:** This script uses the header file 'cnc.pch' which contains Arduino pin-mappings and direction flags that have been tested and verified for my particular build of CNC stage and may not be valid for any other hardware. Do not run this script without verifying and /or editing those pin mappings and direction flags to suit your hardware or you could damage your hardware or your microscope specimen or both.
 
-## pacmunch.pcs
-I gave AI the full listing for 'interplanetary marauders' and asked it to program a 'pac-man' style game and this is what it came up with (illustrated top middle) - after some to-and-fro with me. It is a fully playable game with ghost logic, 'power pellets' that enable the character to turn tables on the ghost, arcade-style sound effects, etc. This was mostly written by Google's free 'AI mode' (before Gemini Hydrogen came out) and the sound effects were added later by Claude Sonnet. It's not bad for an AI effort - especially considering this is a 'new' language and all it had to go on was the example PCS script I gave it and the llms.txt file in this repository plus a few manual entries I posted on its interface for some commands. To play, use the [,] and [.] keys to move left and right and use the [a] and [z] keys to move up and down.
+## mazemunch.pcs
+I gave AI the full listing for 'interplanetary marauders' and asked it to program a classic maze-chase arcade game and this is what it came up with (illustrated top middle) - after some to-and-fro with me. It is a fully playable game with enemy pursuit logic, 'power-up items' that enable the character to turn the tables on the pursuers, arcade-style sound effects, etc. This was mostly written by Google's free 'AI mode' (before Gemini Hydrogen came out) and the sound effects were added later by Claude Sonnet. It's not bad for an AI effort - especially considering this is a 'new' language and all it had to go on was the example PCS script I gave it and the llms.txt file in this repository plus a few manual entries I posted on its interface for some commands. To play, use the [,] and [.] keys to move left and right and use the [a] and [z] keys to move up and down.
+
 
 ## pcs_throughput.pcs
 A speed benchmark for some PCS operations written by Claude Opus to test the PCS compiler.

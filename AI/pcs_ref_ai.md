@@ -2,7 +2,7 @@ The PCS Programming Language
 
 by Dr. Paul J. Tadrous
 
-27.02.2020 - 25.11.2026
+27.02.2020 - 04.12.2026
 
 # Introduction
 
@@ -28,6 +28,7 @@ PCS is put into effect by programs following the PARDUS standards such as my cur
 * pardserver
 * parduino
 * pardcap
+* aperta
 
 ### pardclient
 
@@ -69,6 +70,10 @@ This is the software running on the robotics actuator and sensor controlling bre
 ### pardcap
 
 This is a Linux GTK4 C program otherwise known as PARD capture. Each pardcap instance communicates with an imaging device via v4l2 protocols. While pardcap may be run in full GUI stand alone mode it may also be run in a completely headless server mode and that is the mode we are considering in this document. More than one instance of pardcap can run on the same Linux computer. However, pardcap communicates with the pardserver via TCP/IP where pardcap takes on the role of server and pardserver is client. Thus the pardserver may connect to may pardcap servers such as to provide multi-camera support to the pardclient. The various pardcap servers may be running on physically separate Linux PCs to the one the pardserver is running on.
+
+### aperta
+
+This can refer to either the aperta program for PC (cross-platform) or the aperta firmware for the ESP32. The PC program communicates with the ESP32 program via USB to upload images or image sequences to the ESP32 for use in the PUMA Aperta aperture management system. While there are no specific PCS commands related to this, it is part of the overall microscopy / aperture / spatial light modulator (SLM) / heads-up display (HUD) PUMA hardware ecosystem and was designed to be used by PARDUS via PCS (calling, for example, the PCS commands execute_system or execute_daemon to run the PC aperta program or using parallel-type M-Level actuators (described below) to communicate with the Aperta control console's custom parallel port to control aperture features on the SLM.
 
 ## Why PARDUS and not some other software?
 
@@ -4662,7 +4667,7 @@ This gets a value from the user input edit box in pardclient and puts it into <v
 
 preview_clear
 
-Clears the full VGA preview display area.
+Clears the full VGA preview display area. This sets all the pixel values in the internal VGA PreviewImg buffer to grey (not black or white). Specifically, every byte (R, G and B for every pixel) is set to 127.
 
 ### preview_copy
 
@@ -6476,6 +6481,136 @@ This sets the value of the gain coefficient used in the YUYV-to-RGB conversion t
 <value> is a varval of type float.
 
 **Note**: There is no restriction on the value. By default the value is 1.0.
+
+# Commands Requiring Connection to PARDserver
+
+The following commands require a login to pardserver to connect to a breakout board (e.g. Arduino), a camera server (pardcapture) or both. If you want to make a program that runs completely locally on pardclient without the need for login (or to run on pcs-cli - and that includes programs that run with simple double-click of a dove file - without being prompted for a login) then make sure your program does not include any of these commands:
+
+## Actuator commands
+
+act_accel
+
+act_get
+
+act_halt
+
+act_home
+
+act_moveby
+
+act_movereport
+
+act_moveto
+
+act_set
+
+act_unit
+
+def_actuator
+
+get_actuators
+
+undef_actuator
+
+## Autofocus & camera acquisition commands
+
+af_ccrit
+
+af_setup
+
+autofocus
+
+average_scale_means
+
+camera_get
+
+camera_set
+
+corrections_mask
+
+df_correction
+
+ff_correction
+
+frame_number
+
+frames_to_average
+
+frames_to_skip
+
+get_camsettings
+
+get_preview
+
+get_preview_focus
+
+get_preview_stats
+
+get_preview_tc
+
+get_resolutions
+
+grabber_predelay
+
+grabber_retries
+
+grabber_timeout
+
+grab_image
+
+save_doubles
+
+save_format
+
+save_resolution
+
+select_camera
+
+skip_frames
+
+tc_threshold
+
+yuyv_bias
+
+yuyv_gain
+
+## Server-side preview stream configuration (prv_*)
+
+prv_cdf_use
+
+prv_fc_posn
+
+prv_fc_show
+
+prv_hgm_posn
+
+prv_hgm_satlim_l
+
+prv_hgm_satlim_u
+
+prv_hgm_scales
+
+prv_lut
+
+prv_mask_use
+
+prv_m_bias
+
+prv_mcor_eject
+
+prv_mdf_set
+
+prv_mff_set
+
+prv_m_integral
+
+prv_size
+
+prv_toggle
+
+## Scanning (uses multiple server-side features)
+
+xyzs_scan
 
 1. In this manual I use the terms RHS-value (meaning Right Hand Side value) and LHS-value (Left Hand Side value) to refer to the left and right values in an expression. So, in the expression 'myval += incval' the variable 'myval' is the LHS-value and the value 'incval' is the RHS-value. In the PCS programming language we would not write that expression in that way. Instead we would write: add_var myval incval but the LHS-value and RHS-value will be as just described. These LHS and RHS terms should not be confused for the modern programming language terms L-value and R-value which mean something quite different (although historically related to Left and Right). [↑](#footnote-ref-2)
 2. The quotes here are just for emphasising that this is a string to the reader of this manual. Recall that quotes are not used to define strings in actual PCS variables and PCS string constants. [↑](#footnote-ref-3)

@@ -44,6 +44,9 @@ clang -std=gnu2x -x objective-c -fobjc-arc -O2 -Wall $MEDIA_CFLAGS \
    -framework Foundation -framework AVFoundation -framework CoreMedia \
    -framework CoreVideo -framework IOKit -framework CoreFoundation -framework AudioToolbox
 
+clang -O2 -Wall \
+   aperta.c -o "$MACOS_BIN/aperta"
+
 echo "==> 2. Generating pardus.icns and dove.icns..."
 make_icns() {
     local src_png="$1"
