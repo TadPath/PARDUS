@@ -39,7 +39,7 @@
 /* distribution of resources (stop one user hogging or blocking the system)   */
 /* if that is desireable.                                                     */
 /*                                                                            */
-/* P. J. Tadrous 08.08.2019 - 24.11.26                                        */
+/* P. J. Tadrous 08.08.2019 - 06.12.26                                        */
 /******************************************************************************/
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -10075,6 +10075,9 @@ void tidy_up(void)
     set_terminal_echo(true);
 
     show_message("\nTidying up.", "", MT_INFO, 0);
+
+    script_interrupted = 1;
+    g_usleep(100000); // Allow 100 ms for any running PCS script thread to abort cleanly
 
     if(logged_in){
       show_message("> Attempting to logout.", "", MT_INFO, 0);
@@ -47397,6 +47400,9 @@ static void on_choice_response (GObject *source_object, GAsyncResult *res, gpoin
       case CHOICE_RELISTEN_SRV:
       break; // Already listenting so just break
       case CHOICE_QUIT_PROGRAM:
+       // Signal any running PCS script and UI callbacks to stop immediately
+       script_interrupted = 1;
+       g_usleep(100000); // Allow 100 ms for any running PCS script thread to abort cleanly
        // Need this to log out before gui goes down.
        if(logged_in) update_message_header();
        // Now quit
@@ -51915,10 +51921,14 @@ int main(int argc, char *argv[])
  // The main GUI has been quit.
  // Now run any tidy up code prior to exiting completely.
  gui_up = 0; // Let functions know they can't address any widgets.
+ script_interrupted = 1;
  tidy_up();
 
  // 4. Clean up the application object
  g_object_unref(app);
+
+ fflush(NULL);
+ exit(0);
 
  return 0;
 }

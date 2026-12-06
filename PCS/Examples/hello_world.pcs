@@ -1,4 +1,12 @@
 Pardus pcs 1
+################################################################################
+# SPDX-License-Identifier: CC0-1.0
+# License: CC0 1.0 Universal (Public Domain Dedication)
+# To the extent possible under law, the author(s) have waived all copyright and
+# related or neighbouring rights to this example script.
+# Deed: https://creativecommons.org/publicdomain/zero/1.0/
+# Provided "AS IS", without warranty of any kind.
+################################################################################
 
 verbosity 2
 

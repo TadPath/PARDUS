@@ -489,7 +489,7 @@ static int load_script_to_slot(const char *path, int slot_idx)
 
     FILE *fp = fopen(use_path, "rb");
     if (fp == NULL) {
-        printf("pcs-cli: OPEN FAILED %s\n", use_path);
+        fprintf(stderr,"pcs-cli: OPEN FAILED %s\n", use_path);
         g_free(abs_path);
         return 1;
     }
@@ -500,20 +500,50 @@ static int load_script_to_slot(const char *path, int slot_idx)
     Interrupt_script_request = prev_int_req;
     fclose(fp);
 
-    if (Verbosity > 1) {
-        printf("pcs-cli: PREPROCESS%s %s (code %d)%s%s\n",
-               slot_idx == 1 ? " [INTERRUPT]" : "", r ? "FAILED" : "OK", r,
-               r ? " : " : "", r ? errmsg : "");
-    }
-    if (r) {
+    if (r != PCHK_ALL_GOOD) {
+        const char *tag = (slot_idx == 1) ? " [INTERRUPT]" : "";
+        switch (r) {
+            case PCHK_TERMINUS:
+                fprintf(stderr, "FAILED to pre-process script%s: [%s][%u]: Failed to terminate correctly.\n",
+                        tag, name_from_path(use_path), linenum);
+                break;
+            case PCHK_E_SYNTAX:
+                fprintf(stderr, "FAILED to pre-process script%s: [%s][%u]: Syntax error. %s\n",
+                        tag, name_from_path(use_path), linenum, errmsg);
+                break;
+            case PCHK_E_HEADER_FORMAT:
+                fprintf(stderr, "FAILED to pre-process script%s: %s.\n", tag, errmsg);
+                break;
+            case PCHK_E_COMMND:
+                fprintf(stderr, "FAILED to pre-process script%s: [%s][%u]: Unrecognised or non-functional command '%s'.\n",
+                        tag, name_from_path(use_path), linenum, errmsg);
+                break;
+            case PCHK_E_FORMAT:
+                fprintf(stderr, "FAILED to pre-process script%s: [%s][%u]: Not recognised as a valid Pardus command script.\n",
+                        tag, name_from_path(use_path), linenum);
+                break;
+            case PCHK_E_PREPROC:
+                fprintf(stderr, "FAILED to pre-process script%s: %s.\n", tag, errmsg);
+                break;
+            case PCHK_E_COMPILE:
+                fprintf(stderr, "FAILED to compile script%s: %s.\n", tag, errmsg);
+                break;
+            default:
+                fprintf(stderr, "FAILED to pre-process script%s: [%s][%u]: Error code %d (%s)\n",
+                        tag, name_from_path(use_path), linenum, r, errmsg);
+                break;
+        }
         g_free(abs_path);
         return 1;
+    } else if (Verbosity > 1) {
+        printf("pcs-cli: PREPROCESS%s OK (code %d)\n",
+               slot_idx == 1 ? " [INTERRUPT]" : "", r);
     }
 
     const char *pp_file = (slot_idx == 1) ? pp_path_interrupt : pp_path_main;
     fp = fopen(pp_file, "rb");
     if (fp == NULL) {
-        printf("pcs-cli: cannot open %s\n", pp_file);
+        fprintf(stderr,"pcs-cli: cannot open %s\n", pp_file);
         g_free(abs_path);
         return 1;
     }
@@ -522,10 +552,13 @@ static int load_script_to_slot(const char *path, int slot_idx)
     fclose(fp);
     g_free(abs_path);
 
-    if (Verbosity > 1) {
-        printf("pcs-cli: COMPILE+LINK%s %s (code %d, rows %u)%s%s\n",
-               slot_idx == 1 ? " [INTERRUPT]" : "", r ? "FAILED" : "OK", r,
-               slot->TotalProgramLines, r ? " : " : "", r ? errmsg : "");
+    if (r != PCHK_ALL_GOOD) {
+        fprintf(stderr, "FAILED to compile script%s: %s\n",
+                slot_idx == 1 ? " [INTERRUPT]" : "", errmsg);
+        return 1;
+    } else if (Verbosity > 1) {
+        printf("pcs-cli: COMPILE+LINK%s OK (code %d, rows %u)\n",
+               slot_idx == 1 ? " [INTERRUPT]" : "", r, slot->TotalProgramLines);
     }
     return r ? 1 : 0;
 }

@@ -66,7 +66,7 @@
 /* See also the PARDUS documentation and the programs PARDcap, PARDclient and */
 /* PARDuino.ino                                                               */
 /*                                                                            */
-/*                                               PJT 17.07.2025 - 26.10.2026  */
+/*                                               PJT 17.07.2025 - 06.12.2026  */
 /*                                                                            */
 /* Cross-platform port (MS Windows via MSYS2 UCRT64 and macOS via Xcode/clang)*/
 /* 12.11.2026: Every function that touches an operating-system service which  */
@@ -10937,11 +10937,20 @@ int sv_init_or_load_keys(const char *key_file_path)
 {
  FILE *fp = fopen(key_file_path, "r");
  if (!fp) {
-     // Fail loudly so the administrator knows they forgot to install the keys
-     fprintf(stderr, "CRITICAL ERROR: Server key file not found at: %s\n", key_file_path);
-     fprintf(stderr, "Please generate a Z85 keypair and place it in this path.\n");
+     int err = errno; // Capture immediately before any other call modifies errno
+     if (err == ENOENT) {
+         fprintf(stderr, "CRITICAL ERROR: Server key file not found at: %s\n", key_file_path);
+         fprintf(stderr, "Please generate a Z85 keypair and place it in this path.\n");
+     } else if (err == EACCES) {
+         fprintf(stderr, "CRITICAL ERROR: Permission denied accessing server key file at: %s\n", key_file_path);
+         fprintf(stderr, "Check file ownership and read permissions.\n");
+     } else {
+         fprintf(stderr, "CRITICAL ERROR: Cannot open server key file at %s (%s).\n",
+                 key_file_path, strerror(err));
+     }
      return 1;
  }
+
 
  // Read the keys line by line
  // Each Z85 key is exactly 40 characters long, plus a newline character
@@ -10982,11 +10991,21 @@ int sv_load_user_file(const char *user_file_path)
 // Returns 1 on failure.
 {
  FILE *fp = fopen(user_file_path, "r");
- if(!fp){
-   fprintf(stderr, "CRITICAL ERROR: User credentials file not found at: %s\n",
-                                                                user_file_path);
+ if (!fp) {
+   int err = errno; // Capture immediately before any other call modifies errno
+   if (err == ENOENT) {
+     fprintf(stderr, "CRITICAL ERROR: User credentials file not found at: %s\n",
+             user_file_path);
+   } else if (err == EACCES) {
+     fprintf(stderr, "CRITICAL ERROR: Permission denied accessing user credentials file at: %s\n",
+             user_file_path);
+   } else {
+     fprintf(stderr, "CRITICAL ERROR: Cannot open user credentials file at %s (%s).\n",
+             user_file_path, strerror(err));
+   }
    return 1;
  }
+
 
  // Only calloc if the pointer is NULL.
  if(sv_UserDb == NULL) {
