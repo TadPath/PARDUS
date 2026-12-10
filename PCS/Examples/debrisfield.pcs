@@ -1,0 +1,3035 @@
+Pardus pcs 1
+
+################################################################################
+# SPDX-License-Identifier: CC0-1.0
+# Author: Dr P. J. Tadrous (Pardus Project)
+# License: CC0 1.0 Universal (Public Domain Dedication)
+# To the extent possible under law, the author(s) have waived all copyright and
+# related or neighbouring rights to this file.
+# Deed: https://creativecommons.org/publicdomain/zero/1.0/
+# Provided "AS IS", without warranty of any kind.
+################################################################################
+
+################################################################################
+# This PCS source was vibe coded using Claude Sonnet 5.5 medium free tier AI.  #
+# I designed the original colour scheme, layout, title and novel game play     #
+# elements (ship-wrek debris, rescuing survivors, boulder elongation, boulder  #
+# rotation, general ship design, etc.) but the AI 'designed' the detail of the #
+# sprites and wrote all the source code.                                       #
+# This game was written as a teaching exercise to teach coders how to use the  #
+# PCS programming language and to demonstrate how 'AI-friendly' PCS is.        #
+#                                                              PJT 08.12.2026  #
+################################################################################
+
+# ===========================================================================
+#  DEBRIS-FIELD  -  a space-rock and wreckage shooter for PCS (PARDUS Command Script)
+#  Fly a finned rocket through a field of tumbling yellow rocks. Some rocks
+#  are long and spin fast, some are plump and drift lazily. Blast each one
+#  into smaller pieces.
+#  The field is also littered with drifting wreckage from smashed ships:
+#  hull plates, engines, solar panels and hyper-drive coils (shoot them for
+#  points; they are as dangerous to fly into as the rocks) and SURVIVORS in
+#  space suits (touch them gently, below rescuemax speed, to rescue them for a
+#  bonus - shoot or ram one and you lose points). Nothing is powered: it all just drifts.
+#  Artwork, names and sounds are original to this PCS demonstration.
+#  An independent educational example: not affiliated with or endorsed by the
+#  publisher of any commercial game.
+#  Graphics : 640x480 VGA overlay drawn with the preview_draw_* commands.
+#             Rocks, ship, bolts and HUD text are vector line drawings; the
+#             wreckage and survivors are full-colour pixel sprites drawn with
+#             GSI_TYPE_CGLYPH records through preview_draw_array; the small
+#             survivor icon in the left bar is a two-layer programmable
+#             character (preview_draw_pcg)
+#  Sound    : non-blocking polyphonic beep command
+#  Input    : poll_user (type the keys in the PARDUS input box)
+#
+#  KEYS   A or ,   rotate left        D or .   rotate right
+#         W or 6   thrust             F or SPACE   fire
+#         H        warp jump          P pause      Q quit
+#         (< > ^, as sent by the GUI "Divert to script" buttons, also work)
+#
+#  No #include needed: all constants are used as raw numbers.
+# ===========================================================================
+
+# ---------- tunable settings ------------------------------------------------
+def_var int frms 33            # target milliseconds per frame (about 30 fps)
+def_var int bufmode 4          # preview_draw_buffer mode (try 1 or 2 if flicker)
+def_var int startlives 3
+def_var int rescuepts 500      # points for rescuing a survivor
+def_var int shotpen 300        # points LOST for shooting (or ramming) a survivor
+def_var float rescuemax 3.0    # RESCUE SPEED LIMIT: ship speed (pixels per frame) below which touching a
+                               # survivor rescues it; at or above it the survivor is killed instead.
+                               # (one thrust tap adds 0.8; speed halves in about 46 frames of drifting)
+def_var int gloff 10           # glyph cursor offset from the sprite centre: 10 when a glyph is
+                               # drawn with its top-left corner at the cursor; use 0 if the
+                               # glyph turns out to be centred on the cursor
+
+# ---------- lookup tables ---------------------------------------------------
+def_array float CosT 64 0.0
+def_array float SinT 64 0.0
+def_array float Rad 24 1.0     # 3 rock shapes x 8 vertex radii
+def_array float Rsz 4 0.0      # base radius by size (1 small 2 medium 3 large)
+def_array float Spd 4 0.0      # base speed by size
+def_array int Pts 4 0          # score by size
+def_array float Shu 12 0.0      # ship vertices, forward component
+def_array float Shv 12 0.0      # ship vertices, sideways component
+
+# ---------- sprites: full-colour glyphs (GSI_TYPE_CGLYPH) ---------------------
+# 7 base pictures x 4 quarter-turn orientations, each 20x20 pixels of 0x00RRGGBB
+# (0 = transparent). Frame f starts at element f*400, frame = base*4 + turns.
+#   base 0 hull plate A   1 engine   2 solar panel   3 hyper-drive coil
+#        4 survivor pose A   5 survivor pose B   6 hull plate B
+def_array int Spx 11200 0
+def_array int Gd 408 0          # draw list: cursor, CGLYPH header (20x20), 400 pixels, END
+def_array int Pal 128 0         # picture-row letter (ASCII code) -> colour
+def_array int Pg1 8 0           # programmable character: survivor icon, suit layer
+def_array int Pg2 8 0           # programmable character: survivor icon, visor layer
+def_array int Jf 6 440          # note queue: frequency (Hz, beep needs >= 50)
+def_array int Jd 6 100          #             duration (ms, beep needs >= 10)
+def_array int Jg 6 4            #             frames to wait before the next note
+
+# ---------- drifting wreckage and survivors ---------------------------------
+def_array float Fx 16 0.0
+def_array float Fy 16 0.0
+def_array float Fvx 16 0.0
+def_array float Fvy 16 0.0
+def_array int Ftp 16 0          # 0 free, 1 hull plate, 2 engine, 3 solar panel, 4 hyper-drive coil, 5 survivor
+def_array int Fbs 16 0          # base picture (0..6)
+def_array float Fro 16 0.0      # orientation in quarter turns (0..4)
+def_array float Fspin 16 0.0    # tumble rate, quarter turns per frame (sign = direction)
+def_array int Fph 16 0          # frame counter (animates the survivors' flailing)
+def_array float Frd 6 0.0       # hit radius by type
+def_array int Fpt 6 0           # points for shooting each mechanical type
+def_array int Fbt 6 0           # base picture by type
+
+# ---------- score pop-ups ---------------------------------------------------
+def_array float Pox 6 0.0
+def_array float Poy 6 0.0
+def_array int Pov 6 0
+def_array int Pol 6 0
+
+# ---------- rocks -------------------------------------------------------
+def_array float Ax 40 0.0
+def_array float Ay 40 0.0
+def_array float Avx 40 0.0
+def_array float Avy 40 0.0
+def_array int Asz 40 0
+def_array float Arf 40 0.0      # rock angle in table units (0..64)
+def_array float Asv 40 0.0      # spin per frame, set from the elongation
+def_array float Ael 40 0.0      # elongation 0 (plump) .. 1 (long)
+def_array int Ashp 40 0
+
+# ---------- bullets ---------------------------------------------------------
+def_array float Bx 6 0.0
+def_array float By 6 0.0
+def_array float Bvx 6 0.0
+def_array float Bvy 6 0.0
+def_array int Blf 6 0
+
+# ---------- debris particles ------------------------------------------------
+def_array float Qx 40 0.0
+def_array float Qy 40 0.0
+def_array float Qvx 40 0.0
+def_array float Qvy 40 0.0
+def_array int Qlf 40 0
+
+# ---------- polygon scratch -------------------------------------------------
+def_array int Vx 12 0
+def_array int Vy 12 0
+
+# ---------- game state ------------------------------------------------------
+def_var int go 1
+def_var int playing 0
+def_var int quitflag 0
+def_var int paused 0
+def_var int canact 0
+def_var int fcount 0
+def_var int spinf 0
+def_var int t0 0
+def_var int dtm 0
+def_var float slp 0.0
+def_var int score 0
+def_var int hiscore 0
+def_var int hsv 0
+def_var int lives 3
+def_var int level 0
+def_var int nextlife 8000
+def_var int nast 0
+def_var int lvlt 60
+def_var int hbt 0
+def_var int hbs 0
+def_var int hbi 20
+def_var int newhi 0
+def_var int saved 0             # survivors rescued this game
+def_var int wrtm 900            # frames until the next passing wreck
+def_var int nflot 0             # wreckage/survivors currently drifting
+def_var int jg_on 0
+def_var int jg_i 0
+def_var int jg_n 0
+def_var int jg_c 0
+def_var int sc_d 0              # score change to apply (add_score)
+def_var int fhai 0              # slot of the wreckage/survivor being hit or rescued
+
+# ---------- ship ------------------------------------------------------------
+def_var float shx 320.0
+def_var float shy 240.0
+def_var float shvx 0.0
+def_var float shvy 0.0
+def_var int shh 48
+def_var int thr 0
+def_var int inv 0
+def_var int salive 1
+def_var int rspn 0
+def_var int govt 0
+def_var int clr 1
+
+# ---------- input -----------------------------------------------------------
+def_var string keys x
+def_var string klen_s 0
+def_var int klen 0
+def_var int kp 0
+def_var int kcode 0
+def_var int kd_t 0
+
+# ---------- shared parameters between functions ------------------------------
+def_var float wx 0.0
+def_var float wy 0.0
+def_var float wlx 100.0
+def_var float whx 580.0
+def_var float wly 50.0
+def_var float why 430.0
+def_var float wsx 480.0
+def_var float wsy 380.0
+def_var float ex_r 10.0
+def_var float spx 0.0
+def_var float spy 0.0
+def_var int spz 3
+def_var int hai 0
+def_var float pq_x 0.0
+def_var float pq_y 0.0
+def_var int pq_n 8
+def_var float dcx 0.0
+def_var float dcy 0.0
+def_var float dra 0.0
+def_var int dshp 0
+def_var float dbs 10.0
+
+# rock shape and ship drawing
+def_var float dlg 0.0
+def_var float spe 0.5
+def_var float sa_sp 0.0
+def_var float h_ef 0.0
+def_var float dp_ang 0.0
+def_var float dp_cr 1.0
+def_var float dp_sr 0.0
+def_var float dp_ea 1.0
+def_var float dp_eb 1.0
+def_var float dp_lx 0.0
+def_var float dp_ly 0.0
+def_var float dp_rt 0.0
+def_var float dp_xx 0.0
+def_var float dp_yy 0.0
+def_var float dp_t 0.0
+def_var float sd_fx 0.0
+def_var float sd_fy 0.0
+def_var float sd_vx 0.0
+def_var float sd_vy 0.0
+def_var float sd_t 0.0
+def_var float sd_u 0.0
+def_var float sd_v 0.0
+def_var float sd_px 0.0
+def_var float sd_py 0.0
+def_var float sd_x1 0.0
+def_var float sd_y1 0.0
+def_var float sd_x2 0.0
+def_var float sd_y2 0.0
+def_var float sd_dx1 0.0
+def_var float sd_dy1 0.0
+def_var float sd_dx2 0.0
+def_var float sd_dy2 0.0
+def_var float ic_ft 0.0
+def_var int fl_n 0
+def_var int fl_j 0
+def_var int fl_a 0
+def_var int fl_b 0
+def_var int fl_c 1
+def_var int fl_d 0
+def_var int ic_cx 0
+def_var int ic_cy 0
+def_var int ic_k 0
+def_var int ic_x 0
+def_var int ic_y 0
+def_var int ic_x2 0
+def_var int ic_y2 0
+def_var int dr_n 0
+def_var float dsx 0.0
+def_var float dsy 0.0
+def_var int dsh 48
+def_var float dsk 1.0
+def_var int dsf 0
+def_var int dn 8
+def_var string txs x
+def_var string bgfile x
+
+# wreckage / sprite / pop-up temporaries
+def_var int sf_tp 1
+def_var float sf_x 0.0
+def_var float sf_y 0.0
+def_var float sf_vx 0.0
+def_var float sf_vy 0.0
+def_var int sf_i 0
+def_var int sf_f 0
+def_var int sf_k 0
+def_var float sf_r 0.0
+def_var float sf_s 0.0
+def_var int wr_nm 0
+def_var int wr_nh 0
+def_var float wr_f 0.0
+def_var float wr_x 0.0
+def_var float wr_y 0.0
+def_var float wr_vx 0.0
+def_var float wr_vy 0.0
+def_var int wr_k 0
+def_var int wt_k 0
+def_var float wt_f 0.0
+def_var int uf_i 0
+def_var int bf_i 0
+def_var int bf_j 0
+def_var float bf_dx 0.0
+def_var float bf_dy 0.0
+def_var float bf_r 0.0
+def_var int cf_i 0
+def_var int cf_ok 0
+def_var float cf_dx 0.0
+def_var float cf_dy 0.0
+def_var float cf_r 0.0
+def_var float cf_sp 0.0
+def_var float cf_lim 0.0
+def_var int hf_t 0
+def_var float hf_x 0.0
+def_var float hf_y 0.0
+def_var float rf_x 0.0
+def_var float rf_y 0.0
+def_var float pp_x 0.0
+def_var float pp_y 0.0
+def_var int pp_v 0
+def_var int pa_i 0
+def_var int pa_f 0
+def_var int pa_k 0
+def_var int upp_i 0
+def_var int dq_i 0
+def_var int dq_a 0
+def_var int dq_b 0
+def_var int dv_i 0
+def_var int dv_b 0
+def_var int dv_t 0
+def_var int dv_r 0
+def_var int dv_o 0
+def_var float dv_f 0.0
+def_var int gl_x 0
+def_var int gl_y 0
+def_var int gl_o 0
+def_var int gl_cx 0
+def_var int gl_cy 0
+def_var int ld_p 0
+def_var int ld_c 0
+def_var int ld_k 0
+def_var int ld_i 0
+def_var string ld_s x
+def_var int rt_b 0
+def_var int rt_r 0
+def_var int rt_d 0
+def_var int rt_p 0
+def_var int rt_s 0
+def_var int rt_row 0
+def_var int rt_col 0
+
+# ---------- function-private temporaries -----------------------------------
+def_var int ti 0
+def_var float ta 0.0
+def_var float tb 0.0
+def_var int nb 0
+def_var float rr 0.0
+def_var int ng_i 0
+def_var int sl_n 0
+def_var float sl_f 0.0
+def_var int sa_i 0
+def_var int sa_f 0
+def_var float sa_r 0.0
+def_var int sa_k 0
+def_var float sa_c 0.0
+def_var float sa_s 0.0
+def_var float sa_v 0.0
+def_var int h_sz 0
+def_var float h_x 0.0
+def_var float h_y 0.0
+def_var int h_pt 0
+def_var int pb 0
+def_var int pc 0
+def_var float pr_f 0.0
+def_var int pr_i 0
+def_var float pr_g 0.0
+def_var float pr_c 0.0
+def_var float pr_s 0.0
+def_var float pr_h 0.0
+def_var int ua_i 0
+def_var int ub_i 0
+def_var int up_i 0
+def_var int bi 0
+def_var int aj 0
+def_var float dxx 0.0
+def_var float dyy 0.0
+def_var float hr 0.0
+def_var int cs_ok 0
+def_var int cs_i 0
+def_var float cs_dx 0.0
+def_var float cs_dy 0.0
+def_var float cs_r 0.0
+def_var int cc_i 0
+def_var float cc_dx 0.0
+def_var float cc_dy 0.0
+def_var float cc_r 0.0
+def_var int kf_i 0
+def_var int kf_s 0
+def_var float kf_c 0.0
+def_var float kf_t 0.0
+def_var float kf_x 0.0
+def_var float kf_y 0.0
+def_var float kf_u 0.0
+def_var float tc 0.0
+def_var float tsn 0.0
+def_var float hy_f 0.0
+def_var int st_k 0
+def_var int dc_k 0
+def_var int dc_n 0
+def_var int dp_k 0
+def_var int dp_i 0
+def_var int dp_j 0
+def_var float dp_c 0.0
+def_var float dp_s 0.0
+def_var float dp_r 0.0
+def_var int ds_k 0
+def_var float ds_c 0.0
+def_var float ds_s 0.0
+def_var float ds_u 0.0
+def_var float ds_v 0.0
+def_var float ds_a 0.0
+def_var float ds_b 0.0
+def_var int df_i 0
+def_var int df_b 0
+def_var int df_v 0
+def_var int dr_i 0
+def_var int dr_x 0
+def_var int dr_y 0
+def_var int dr_x2 0
+def_var int dr_y2 0
+def_var int dr_x3 0
+def_var int dr_y3 0
+
+# ===========================================================================
+def_func main
+  call_func init
+  set_var go 1
+  loop_while go
+    call_func splash
+    do_if go
+      call_func new_game
+      call_func play
+      do_if quitflag
+        set_var quitflag 0
+      else
+        call_func gameover
+      enddo
+    enddo
+  endloop
+  preview_draw_clear
+  preview_draw_show
+  gui_update
+return
+
+# ===========================================================================
+#  one-time setup: display modes and lookup tables
+# ===========================================================================
+def_func init
+  gui_update_period 0
+  # one-time dark blue backdrop: paint a canvas on the overlay (immediate mode),
+  # save it as a ppm, and load that as the main preview image (the default is grey)
+  preview_draw_buffer 1
+  preview_draw_clear
+  preview_draw_lwidth 1
+  preview_draw_desttype 0
+  preview_draw_blend 0
+  preview_draw_colour 8 12 48
+  preview_draw_cursor 0 0
+  preview_draw_shape 2 1 639 479
+  set_str bgfile debrisfield_bg.ppm
+  preview_draw_save bgfile
+  preview_file bgfile
+  preview_load
+  preview_draw_clear
+  preview_draw_buffer bufmode
+  preview_draw_lwidth 1
+  preview_draw_desttype 0
+  preview_draw_blend 0
+  preview_draw_colour 255 255 255
+  # sine and cosine tables, 64 headings (0 = pointing right, clockwise)
+  set_var ti 0
+  set_condexp ti < 64
+  loop_while Condexp
+    set_var ta ti
+    mul_var ta 0.09817477
+    set_var tb ta
+    math_var ta cos
+    math_var tb sin
+    set_var CosT[ti] ta
+    set_var SinT[ti] tb
+    add_var ti 1
+    set_condexp ti < 64
+  endloop
+  # rock outline radii (3 shapes, 8 vertices each)
+  set_var Rad[0] 1.0
+  set_var Rad[1] 0.8
+  set_var Rad[2] 1.1
+  set_var Rad[3] 0.9
+  set_var Rad[4] 1.15
+  set_var Rad[5] 0.85
+  set_var Rad[6] 1.0
+  set_var Rad[7] 0.75
+  set_var Rad[8] 0.9
+  set_var Rad[9] 1.15
+  set_var Rad[10] 0.8
+  set_var Rad[11] 1.0
+  set_var Rad[12] 0.75
+  set_var Rad[13] 1.1
+  set_var Rad[14] 0.95
+  set_var Rad[15] 1.05
+  set_var Rad[16] 1.1
+  set_var Rad[17] 0.9
+  set_var Rad[18] 0.75
+  set_var Rad[19] 1.05
+  set_var Rad[20] 1.0
+  set_var Rad[21] 0.8
+  set_var Rad[22] 1.15
+  set_var Rad[23] 0.9
+  # size tables
+  set_var Rsz[1] 8.0
+  set_var Rsz[2] 14.0
+  set_var Rsz[3] 25.0
+  set_var Spd[1] 2.6
+  set_var Spd[2] 1.7
+  set_var Spd[3] 1.0
+  set_var Pts[1] 120
+  set_var Pts[2] 60
+  set_var Pts[3] 25
+  # wreckage and survivor tables (index = type: 1 hull plate, 2 engine, 3 solar panel,
+  # 4 hyper-drive coil, 5 survivor)
+  set_var Frd[1] 10.0
+  set_var Frd[2] 11.0
+  set_var Frd[3] 11.0
+  set_var Frd[4] 10.0
+  set_var Frd[5] 10.0
+  set_var Fpt[1] 40
+  set_var Fpt[2] 80
+  set_var Fpt[3] 60
+  set_var Fpt[4] 100
+  set_var Fbt[1] 0
+  set_var Fbt[2] 1
+  set_var Fbt[3] 2
+  set_var Fbt[4] 3
+  set_var Fbt[5] 4
+  # picture-row colours (see load_sprites)
+  set_var Pal[75] 0x1A1A2C     # K = outline
+  set_var Pal[87] 0xF4F6FF     # W = white
+  set_var Pal[76] 0xC8D0E0     # L = light grey
+  set_var Pal[71] 0x8A92A8     # G = grey
+  set_var Pal[68] 0x545C76     # D = dark grey
+  set_var Pal[82] 0xE44A3A     # R = red
+  set_var Pal[79] 0xFF9A2E     # O = orange
+  set_var Pal[89] 0xFFE14A     # Y = yellow
+  set_var Pal[66] 0x2E6BE0     # B = solar cell
+  set_var Pal[98] 0x78B0FF     # b = cell grid
+  set_var Pal[67] 0x56E0F0     # C = cyan
+  set_var Pal[80] 0x9646DC     # P = coil winding
+  set_var Pal[112] 0xE08CFF     # p = coil winding, light
+  set_var Pal[83] 0xECF0FC     # S = suit white
+  set_var Pal[86] 0xFFC83C     # V = visor gold
+  # tiny survivor icon for the left bar: two programmable characters, '@' (suit) and
+  # '$' (visor), drawn one over the other in different colours. Bit 7 is the LEFT pixel.
+  set_var Pg1[0] 0x3C
+  set_var Pg1[1] 0x3C
+  set_var Pg1[2] 0xBD
+  set_var Pg1[3] 0xFF
+  set_var Pg1[4] 0x3C
+  set_var Pg1[5] 0x3C
+  set_var Pg1[6] 0x24
+  set_var Pg1[7] 0x66
+  set_var Pg2[1] 0x18
+  preview_draw_pcg 64 Pg1[0]
+  preview_draw_pcg 36 Pg2[0]
+  # fixed part of the sprite draw list: cursor (ENV op 10), 20x20 CGLYPH record
+  set_var Gd[0] -1
+  set_var Gd[1] 10
+  set_var Gd[4] -5
+  set_var Gd[5] 20
+  set_var Gd[6] 20
+  set_var Gd[407] -8
+  call_func load_sprites
+return
+
+# ===========================================================================
+#  splash screen with instructions; waits for a key
+# ===========================================================================
+def_func splash
+  preview_draw_clear
+  preview_draw_colour 90 90 255
+  preview_draw_cursor 6 6
+  preview_draw_shape 2 0 633 473
+  preview_draw_colour 255 220 0
+  preview_draw_cursor 32 24
+  preview_draw_string 6 DEBRIS-FIELD
+  preview_draw_colour 120 255 120
+  set_str txs ROCKS, WRECKAGE AND SURVIVORS
+  preview_draw_cursor 88 92
+  preview_draw_string 2 txs
+  preview_draw_colour 255 255 255
+  preview_draw_cursor 224 130
+  preview_draw_string 3 CONTROLS
+  # key column
+  preview_draw_colour 255 255 0
+  set_str txs A or ,
+  preview_draw_cursor 90 162
+  preview_draw_string 2 txs
+  set_str txs D or .
+  preview_draw_cursor 90 184
+  preview_draw_string 2 txs
+  set_str txs W or 6
+  preview_draw_cursor 90 206
+  preview_draw_string 2 txs
+  set_str txs F or SPACE
+  preview_draw_cursor 90 228
+  preview_draw_string 2 txs
+  set_str txs H
+  preview_draw_cursor 90 250
+  preview_draw_string 2 txs
+  set_str txs P
+  preview_draw_cursor 90 272
+  preview_draw_string 2 txs
+  set_str txs Q
+  preview_draw_cursor 90 294
+  preview_draw_string 2 txs
+  # description column
+  preview_draw_colour 255 255 255
+  set_str txs Rotate left
+  preview_draw_cursor 300 162
+  preview_draw_string 2 txs
+  set_str txs Rotate right
+  preview_draw_cursor 300 184
+  preview_draw_string 2 txs
+  set_str txs Thrust
+  preview_draw_cursor 300 206
+  preview_draw_string 2 txs
+  set_str txs Fire
+  preview_draw_cursor 300 228
+  preview_draw_string 2 txs
+  set_str txs Warp jump (risky!)
+  preview_draw_cursor 300 250
+  preview_draw_string 2 txs
+  set_str txs Pause
+  preview_draw_cursor 300 272
+  preview_draw_string 2 txs
+  set_str txs Quit game
+  preview_draw_cursor 300 294
+  preview_draw_string 2 txs
+  # notes
+  preview_draw_colour 160 160 160
+  set_str txs ROCKS: large 25, medium 60, small 120. Extra ship every 8000 points.
+  preview_draw_cursor 36 324
+  preview_draw_string 1 txs
+  set_str txs WRECKAGE: hull 40, solar panel 60, engine 80, hyper-drive coil 100.
+  preview_draw_cursor 36 337
+  preview_draw_string 1 txs
+  preview_draw_colour 120 255 120
+  set_str txs SURVIVORS: touch one SLOWLY to rescue +500. Shooting or ramming: -300.
+  preview_draw_cursor 36 350
+  preview_draw_string 1 txs
+  preview_draw_colour 160 160 160
+  set_str txs Type the keys into the PARDUS input box. Q on this screen exits.
+  preview_draw_cursor 36 363
+  preview_draw_string 1 txs
+  preview_draw_colour 255 220 0
+  set_str txs PRESS ANY KEY TO START
+  preview_draw_cursor 144 380
+  preview_draw_string 2 txs
+  # decoration: two rocks, the ship, wreckage and a survivor
+  preview_draw_colour 255 225 50
+  set_var dcx 70.0
+  set_var dcy 425.0
+  set_var dra 5.0
+  set_var dlg 0.2
+  set_var dshp 0
+  set_var dbs 18.0
+  call_func draw_poly
+  set_var dcx 570.0
+  set_var dcy 425.0
+  set_var dra 20.0
+  set_var dlg 0.9
+  set_var dshp 1
+  call_func draw_poly
+  set_var gl_y 428
+  set_var gl_x 150
+  set_var gl_o 3200
+  call_func draw_glyph
+  set_var gl_x 215
+  set_var gl_o 1600
+  call_func draw_glyph
+  set_var gl_x 430
+  set_var gl_o 6400
+  call_func draw_glyph
+  set_var gl_x 495
+  set_var gl_o 4800
+  call_func draw_glyph
+  preview_draw_colour 255 255 255
+  set_var dsx 320.0
+  set_var dsy 428.0
+  set_var dsh 48
+  set_var dsk 1.0
+  set_var dsf 1
+  call_func draw_ship
+  preview_draw_show
+  gui_update
+  # wait for a key (discard anything typed earlier)
+  set_str keys
+  poll_user OFF OFF keys
+  set_str keys
+  poll_user ON OFF keys
+  eval_char keys 0 kcode
+  set_condexp kcode == 113
+  do_if Condexp
+    set_var go 0
+  enddo
+  set_condexp kcode == 81
+  do_if Condexp
+    set_var go 0
+  enddo
+  # the PCG random sequence is the same on every run, so burn a
+  # human-timed number of values to make each game different
+  set_var nb Millis
+  math_var nb imod 500
+  set_condexp nb > 0
+  loop_while Condexp
+    randpcg OFF rr
+    sub_var nb 1
+    set_condexp nb > 0
+  endloop
+return
+
+# ===========================================================================
+#  new game / new level
+# ===========================================================================
+def_func new_game
+  set_var score 0
+  set_var lives startlives
+  set_var level 0
+  set_var nextlife 8000
+  set_var paused 0
+  set_var hbt 0
+  set_var hbs 0
+  set_var lvlt 60
+  set_var fcount 0
+  set_var newhi 0
+  set_var saved 0
+  set_var nflot 0
+  set_var jg_on 0
+  set_var wrtm 900
+  set_var ng_i 0
+  set_condexp ng_i < 16
+  loop_while Condexp
+    set_var Ftp[ng_i] 0
+    add_var ng_i 1
+    set_condexp ng_i < 16
+  endloop
+  set_var ng_i 0
+  set_condexp ng_i < 6
+  loop_while Condexp
+    set_var Pol[ng_i] 0
+    add_var ng_i 1
+    set_condexp ng_i < 6
+  endloop
+  set_var ng_i 0
+  set_condexp ng_i < 40
+  loop_while Condexp
+    set_var Asz[ng_i] 0
+    set_var Qlf[ng_i] 0
+    add_var ng_i 1
+    set_condexp ng_i < 40
+  endloop
+  set_var ng_i 0
+  set_condexp ng_i < 6
+  loop_while Condexp
+    set_var Blf[ng_i] 0
+    add_var ng_i 1
+    set_condexp ng_i < 6
+  endloop
+  call_func ship_reset
+  call_func start_level
+return
+
+def_func start_level
+  add_var level 1
+  set_var sl_n level
+  add_var sl_n 3
+  set_condexp sl_n > 8
+  do_if Condexp
+    set_var sl_n 8
+  enddo
+  set_var lvlt 60
+  set_condexp inv < 60
+  do_if Condexp
+    set_var inv 60
+  enddo
+  set_condexp sl_n > 0
+  loop_while Condexp
+    randpcg OFF sl_f
+    mul_var sl_f 440.0
+    add_var sl_f 130.0
+    set_var spx sl_f
+    randpcg OFF sl_f
+    set_condexp sl_f < 0.5
+    do_if Condexp
+      set_var spy 60.0
+    else
+      set_var spy 420.0
+    enddo
+    set_var spz 3
+    randpcg OFF sl_f
+    set_var spe sl_f
+    call_func spawn_ast
+    sub_var sl_n 1
+    set_condexp sl_n > 0
+  endloop
+  # a wrecked ship's debris and survivors drift in (unless the field is already crowded)
+  set_condexp nflot < 10
+  do_if Condexp
+    set_var wr_nm 3
+    set_var wr_nh 1
+    set_condexp level >= 3
+    do_if Condexp
+      set_var wr_nh 2
+    enddo
+    set_condexp level >= 6
+    do_if Condexp
+      set_var wr_nh 3
+    enddo
+    call_func spawn_wreck
+  enddo
+  set_var wrtm 900
+  beep 200 392 30
+  beep 200 494 30
+  beep 200 587 30
+return
+
+# find a free rock slot and create an rock of size spz at (spx,spy)
+def_func spawn_ast
+  set_var sa_i 0
+  set_var sa_f 0
+  set_var sa_k 0
+  set_condexp sa_i < 40
+  loop_while Condexp
+    set_condexp Asz[sa_i] == 0
+    do_if Condexp
+      set_var sa_f sa_i
+      set_var sa_k 1
+      set_var sa_i 40
+    else
+      add_var sa_i 1
+    enddo
+    set_condexp sa_i < 40
+  endloop
+  set_condexp sa_k == 1
+  do_if Condexp
+    set_var Asz[sa_f] spz
+    set_var Ax[sa_f] spx
+    set_var Ay[sa_f] spy
+    randpcg OFF sa_r
+    mul_var sa_r 64.0
+    set_var sa_k sa_r
+    math_var sa_k imod 64
+    set_var sa_c CosT[sa_k]
+    set_var sa_s SinT[sa_k]
+    randpcg OFF sa_r
+    mul_var sa_r 0.6
+    add_var sa_r 0.7
+    set_var sa_v Spd[spz]
+    mul_var sa_v sa_r
+    set_var sa_r level
+    mul_var sa_r 0.05
+    add_var sa_r 1.0
+    mul_var sa_v sa_r
+    mul_var sa_c sa_v
+    mul_var sa_s sa_v
+    set_var Avx[sa_f] sa_c
+    set_var Avy[sa_f] sa_s
+    randpcg OFF sa_r
+    mul_var sa_r 64.0
+    set_var Arf[sa_f] sa_r
+    set_var Ael[sa_f] spe
+    randpcg OFF sa_r
+    mul_var sa_r 3.0
+    set_var sa_k sa_r
+    math_var sa_k imod 3
+    set_var Ashp[sa_f] sa_k
+    set_var sa_sp spe
+    mul_var sa_sp 0.85
+    add_var sa_sp 0.1
+    randpcg OFF sa_r
+    set_condexp sa_r < 0.5
+    do_if Condexp
+      mul_var sa_sp -1.0
+    enddo
+    set_var Asv[sa_f] sa_sp
+  enddo
+return
+
+# ===========================================================================
+#  main game loop
+# ===========================================================================
+def_func play
+  set_var playing 1
+  set_var quitflag 0
+  loop_while playing
+    set_var t0 Millis
+    add_var fcount 1
+    call_func read_keys
+    set_condexp paused == 0
+    do_if Condexp
+      call_func step
+    enddo
+    call_func draw_frame
+    preview_draw_show
+    # frame pacing
+    milliduration t0 dtm
+    set_var slp frms
+    sub_var slp dtm
+    set_condexp slp > 1.0
+    do_if Condexp
+      div_var slp 1000.0
+      sleep slp
+    enddo
+  endloop
+return
+
+# one simulation step
+def_func step
+  call_func upd_ast
+  call_func upd_flot
+  call_func upd_bullets
+  call_func upd_parts
+  call_func upd_pops
+  call_func upd_ship
+  call_func col_ba
+  call_func col_bf
+  call_func col_sa
+  call_func col_sf
+  call_func upd_jingle
+  call_func wreck_timer
+  # heartbeat: speeds up as the field empties
+  set_condexp nast > 0
+  set_var st_k Condexp
+  set_condexp salive == 1
+  add_var st_k Condexp
+  set_condexp st_k == 2
+  do_if Condexp
+    add_var hbt 1
+    set_var hbi nast
+    add_var hbi 8
+    set_condexp hbt >= hbi
+    do_if Condexp
+      set_var hbt 0
+      add_var hbs 1
+      math_var hbs imod 3
+      set_condexp hbs == 0
+      do_if Condexp
+        beep 80 262 40
+      enddo
+      set_condexp hbs == 1
+      do_if Condexp
+        beep 80 330 40
+      enddo
+      set_condexp hbs == 2
+      do_if Condexp
+        beep 80 392 40
+      enddo
+    enddo
+  enddo
+  # field cleared: short pause then next level
+  set_condexp nast == 0
+  do_if Condexp
+    sub_var lvlt 1
+    set_condexp lvlt <= 0
+    do_if Condexp
+      call_func start_level
+    enddo
+  else
+    set_var lvlt 60
+  enddo
+  # ship destroyed: respawn when the centre is clear, or end the game
+  set_condexp salive == 0
+  do_if Condexp
+    set_condexp lives > 0
+    do_if Condexp
+      sub_var rspn 1
+      set_condexp rspn <= 0
+      do_if Condexp
+        call_func check_clear
+        do_if clr
+          call_func ship_reset
+        enddo
+      enddo
+    else
+      sub_var govt 1
+      set_condexp govt <= 0
+      do_if Condexp
+        set_var playing 0
+      enddo
+    enddo
+  enddo
+return
+
+# ===========================================================================
+#  keyboard
+# ===========================================================================
+def_func read_keys
+  set_condexp paused == 0
+  set_var canact Condexp
+  set_condexp salive == 1
+  add_var canact Condexp
+  set_condexp canact == 2
+  set_var canact Condexp
+  gui_update
+  set_str keys
+  poll_user OFF OFF keys
+  set_var klen_s keys -1
+  set_var klen klen_s
+  set_condexp klen > 8
+  do_if Condexp
+    set_var klen 8
+  enddo
+  set_var kp 0
+  set_condexp kp < klen
+  loop_while Condexp
+    eval_char keys kp kcode
+    call_func key_dispatch
+    add_var kp 1
+    set_condexp kp < klen
+  endloop
+return
+
+def_func key_dispatch
+  # fold upper case to lower case
+  set_condexp kcode >= 65
+  set_var kd_t Condexp
+  set_condexp kcode <= 90
+  add_var kd_t Condexp
+  set_condexp kd_t == 2
+  do_if Condexp
+    add_var kcode 32
+  enddo
+  set_condexp kcode == 97
+  call_func k_left if Condexp
+  set_condexp kcode == 60
+  call_func k_left if Condexp
+  set_condexp kcode == 44
+  call_func k_left if Condexp
+  set_condexp kcode == 100
+  call_func k_right if Condexp
+  set_condexp kcode == 62
+  call_func k_right if Condexp
+  set_condexp kcode == 46
+  call_func k_right if Condexp
+  set_condexp kcode == 119
+  call_func k_thrust if Condexp
+  set_condexp kcode == 94
+  call_func k_thrust if Condexp
+  set_condexp kcode == 54
+  call_func k_thrust if Condexp
+  set_condexp kcode == 102
+  call_func k_fire if Condexp
+  set_condexp kcode == 32
+  call_func k_fire if Condexp
+  set_condexp kcode == 104
+  call_func k_hyper if Condexp
+  set_condexp kcode == 112
+  call_func k_pause if Condexp
+  set_condexp kcode == 113
+  call_func k_quit if Condexp
+return
+
+def_func k_left
+  do_if canact
+    sub_var shh 2
+    add_var shh 64
+    math_var shh imod 64
+  enddo
+return
+
+def_func k_right
+  do_if canact
+    add_var shh 2
+    math_var shh imod 64
+  enddo
+return
+
+def_func k_thrust
+  do_if canact
+    set_var tc CosT[shh]
+    set_var tsn SinT[shh]
+    mul_var tc 0.8
+    mul_var tsn 0.8
+    add_var shvx tc
+    add_var shvy tsn
+    set_condexp shvx > 7.0
+    do_if Condexp
+      set_var shvx 7.0
+    enddo
+    set_condexp shvx < -7.0
+    do_if Condexp
+      set_var shvx -7.0
+    enddo
+    set_condexp shvy > 7.0
+    do_if Condexp
+      set_var shvy 7.0
+    enddo
+    set_condexp shvy < -7.0
+    do_if Condexp
+      set_var shvy -7.0
+    enddo
+    set_var thr 4
+    beep 60 120 28
+    beep 60 180 14
+  enddo
+return
+
+def_func k_fire
+  do_if canact
+    set_var kf_i 0
+    set_var kf_s -1
+    set_condexp kf_i < 6
+    loop_while Condexp
+      set_condexp Blf[kf_i] == 0
+      do_if Condexp
+        set_var kf_s kf_i
+        set_var kf_i 6
+      else
+        add_var kf_i 1
+      enddo
+      set_condexp kf_i < 6
+    endloop
+    set_condexp kf_s >= 0
+    do_if Condexp
+      set_var kf_c CosT[shh]
+      set_var kf_t SinT[shh]
+      set_var kf_x kf_c
+      mul_var kf_x 14.0
+      add_var kf_x shx
+      set_var kf_y kf_t
+      mul_var kf_y 14.0
+      add_var kf_y shy
+      set_var Bx[kf_s] kf_x
+      set_var By[kf_s] kf_y
+      mul_var kf_c 8.5
+      mul_var kf_t 8.5
+      set_var kf_u shvx
+      mul_var kf_u 0.4
+      add_var kf_c kf_u
+      set_var kf_u shvy
+      mul_var kf_u 0.4
+      add_var kf_t kf_u
+      set_var Bvx[kf_s] kf_c
+      set_var Bvy[kf_s] kf_t
+      set_var Blf[kf_s] 40
+      beep 70 880 35
+      beep 50 1320 18
+    enddo
+  enddo
+return
+
+def_func k_hyper
+  do_if canact
+    randpcg OFF hy_f
+    mul_var hy_f 440.0
+    add_var hy_f 100.0
+    set_var shx hy_f
+    randpcg OFF hy_f
+    mul_var hy_f 400.0
+    add_var hy_f 40.0
+    set_var shy hy_f
+    set_var shvx 0.0
+    set_var shvy 0.0
+    set_var inv 20
+    beep 180 1800 30
+    beep 180 1200 30
+    randpcg OFF hy_f
+    set_condexp hy_f < 0.1
+    do_if Condexp
+      call_func ship_die
+    enddo
+  enddo
+return
+
+def_func k_pause
+  set_condexp paused == 0
+  do_if Condexp
+    set_var paused 1
+  else
+    set_var paused 0
+  enddo
+return
+
+def_func k_quit
+  set_var playing 0
+  set_var quitflag 1
+return
+
+# ===========================================================================
+#  movement
+# ===========================================================================
+# set the wrap limits for an object whose outline reaches ex_r pixels from its centre:
+# it may go right up to the screen edges (x from 73, right of the left bar, to 639; y from 0 to 479)
+# without any vertex leaving the 0..639 x 0..479 range that the drawing commands accept
+def_func set_bounds
+  set_var wlx ex_r
+  add_var wlx 73.0
+  set_var whx 639.0
+  sub_var whx ex_r
+  set_var wly ex_r
+  add_var wly 1.0
+  set_var why 478.0
+  sub_var why ex_r
+  set_var wsx whx
+  sub_var wsx wlx
+  set_var wsy why
+  sub_var wsy wly
+return
+
+# wrap (wx,wy) inside the limits set by set_bounds
+def_func wrap_w
+  set_condexp wx > whx
+  do_if Condexp
+    sub_var wx wsx
+  enddo
+  set_condexp wx < wlx
+  do_if Condexp
+    add_var wx wsx
+  enddo
+  set_condexp wy > why
+  do_if Condexp
+    sub_var wy wsy
+  enddo
+  set_condexp wy < wly
+  do_if Condexp
+    add_var wy wsy
+  enddo
+return
+
+def_func upd_ast
+  set_var nast 0
+  set_var ua_i 0
+  set_condexp ua_i < 40
+  loop_while Condexp
+    set_condexp Asz[ua_i] > 0
+    do_if Condexp
+      add_var nast 1
+      add_var Ax[ua_i] Avx[ua_i]
+      add_var Ay[ua_i] Avy[ua_i]
+      set_var ex_r Ael[ua_i]
+      mul_var ex_r 0.55
+      add_var ex_r 1.0
+      mul_var ex_r 1.15
+      mul_var ex_r Rsz[Asz[ua_i]]
+      call_func set_bounds
+      set_var wx Ax[ua_i]
+      set_var wy Ay[ua_i]
+      call_func wrap_w
+      set_var Ax[ua_i] wx
+      set_var Ay[ua_i] wy
+      add_var Arf[ua_i] Asv[ua_i]
+      set_condexp Arf[ua_i] >= 64.0
+      do_if Condexp
+        sub_var Arf[ua_i] 64.0
+      enddo
+      set_condexp Arf[ua_i] < 0.0
+      do_if Condexp
+        add_var Arf[ua_i] 64.0
+      enddo
+    enddo
+    add_var ua_i 1
+    set_condexp ua_i < 40
+  endloop
+return
+
+def_func upd_bullets
+  set_var ub_i 0
+  set_condexp ub_i < 6
+  loop_while Condexp
+    set_condexp Blf[ub_i] > 0
+    do_if Condexp
+      add_var Bx[ub_i] Bvx[ub_i]
+      add_var By[ub_i] Bvy[ub_i]
+      sub_var Blf[ub_i] 1
+      set_var ex_r 3.0
+      call_func set_bounds
+      set_var wx Bx[ub_i]
+      set_var wy By[ub_i]
+      call_func wrap_w
+      set_var Bx[ub_i] wx
+      set_var By[ub_i] wy
+    enddo
+    add_var ub_i 1
+    set_condexp ub_i < 6
+  endloop
+return
+
+def_func upd_parts
+  set_var up_i 0
+  set_condexp up_i < 40
+  loop_while Condexp
+    set_condexp Qlf[up_i] > 0
+    do_if Condexp
+      add_var Qx[up_i] Qvx[up_i]
+      add_var Qy[up_i] Qvy[up_i]
+      sub_var Qlf[up_i] 1
+      set_condexp Qx[up_i] < 2.0
+      do_if Condexp
+        set_var Qlf[up_i] 0
+      enddo
+      set_condexp Qx[up_i] > 630.0
+      do_if Condexp
+        set_var Qlf[up_i] 0
+      enddo
+      set_condexp Qy[up_i] < 2.0
+      do_if Condexp
+        set_var Qlf[up_i] 0
+      enddo
+      set_condexp Qy[up_i] > 470.0
+      do_if Condexp
+        set_var Qlf[up_i] 0
+      enddo
+    enddo
+    add_var up_i 1
+    set_condexp up_i < 40
+  endloop
+return
+
+def_func upd_ship
+  set_condexp salive == 1
+  do_if Condexp
+    add_var shx shvx
+    add_var shy shvy
+    mul_var shvx 0.985
+    mul_var shvy 0.985
+    set_var ex_r 27.0
+    call_func set_bounds
+    set_var wx shx
+    set_var wy shy
+    call_func wrap_w
+    set_var shx wx
+    set_var shy wy
+    set_condexp thr > 0
+    do_if Condexp
+      sub_var thr 1
+    enddo
+    set_condexp inv > 0
+    do_if Condexp
+      sub_var inv 1
+    enddo
+  enddo
+return
+
+def_func ship_reset
+  set_var shx 320.0
+  set_var shy 240.0
+  set_var shvx 0.0
+  set_var shvy 0.0
+  set_var shh 48
+  set_var thr 0
+  set_var inv 90
+  set_var salive 1
+return
+
+def_func ship_die
+  set_var salive 0
+  sub_var lives 1
+  set_var rspn 60
+  set_var govt 100
+  set_var pq_x shx
+  set_var pq_y shy
+  set_var pq_n 28
+  call_func burst
+  beep 800 80 70
+  beep 700 130 55
+  beep 600 200 45
+  beep 450 320 35
+return
+
+# ===========================================================================
+#  collisions
+# ===========================================================================
+def_func col_ba
+  set_var bi 0
+  set_condexp bi < 6
+  loop_while Condexp
+    set_condexp Blf[bi] > 0
+    do_if Condexp
+      set_var aj 0
+      set_condexp aj < 40
+      loop_while Condexp
+        set_condexp Asz[aj] > 0
+        do_if Condexp
+          set_var dxx Bx[bi]
+          sub_var dxx Ax[aj]
+          set_var dyy By[bi]
+          sub_var dyy Ay[aj]
+          mul_var dxx dxx
+          mul_var dyy dyy
+          add_var dxx dyy
+          set_var hr Ael[aj]
+          mul_var hr 0.25
+          add_var hr 0.9
+          mul_var hr Rsz[Asz[aj]]
+          mul_var hr hr
+          set_condexp dxx < hr
+          do_if Condexp
+            set_var Blf[bi] 0
+            set_var hai aj
+            call_func hit_ast
+            set_var aj 40
+          else
+            add_var aj 1
+          enddo
+        else
+          add_var aj 1
+        enddo
+        set_condexp aj < 40
+      endloop
+    enddo
+    add_var bi 1
+    set_condexp bi < 6
+  endloop
+return
+
+def_func col_sa
+  set_condexp salive == 1
+  set_var cs_ok Condexp
+  set_condexp inv == 0
+  add_var cs_ok Condexp
+  set_condexp cs_ok == 2
+  do_if Condexp
+    set_var cs_i 0
+    set_condexp cs_i < 40
+    loop_while Condexp
+      set_condexp Asz[cs_i] > 0
+      do_if Condexp
+        set_var cs_dx shx
+        sub_var cs_dx Ax[cs_i]
+        set_var cs_dy shy
+        sub_var cs_dy Ay[cs_i]
+        mul_var cs_dx cs_dx
+        mul_var cs_dy cs_dy
+        add_var cs_dx cs_dy
+        set_var cs_r Ael[cs_i]
+        mul_var cs_r 0.25
+        add_var cs_r 0.85
+        mul_var cs_r Rsz[Asz[cs_i]]
+        add_var cs_r 8.0
+        mul_var cs_r cs_r
+        set_condexp cs_dx < cs_r
+        do_if Condexp
+          set_var hai cs_i
+          call_func hit_ast
+          call_func ship_die
+          set_var cs_i 40
+        else
+          add_var cs_i 1
+        enddo
+      else
+        add_var cs_i 1
+      enddo
+      set_condexp cs_i < 40
+    endloop
+  enddo
+return
+
+# clr = 1 when no rock is near the screen centre
+def_func check_clear
+  set_var clr 1
+  set_var cc_i 0
+  set_condexp cc_i < 40
+  loop_while Condexp
+    set_condexp Asz[cc_i] > 0
+    do_if Condexp
+      set_var cc_dx Ax[cc_i]
+      sub_var cc_dx 320.0
+      set_var cc_dy Ay[cc_i]
+      sub_var cc_dy 240.0
+      mul_var cc_dx cc_dx
+      mul_var cc_dy cc_dy
+      add_var cc_dx cc_dy
+      set_var cc_r Rsz[Asz[cc_i]]
+      add_var cc_r 70.0
+      mul_var cc_r cc_r
+      set_condexp cc_dx < cc_r
+      do_if Condexp
+        set_var clr 0
+      enddo
+    enddo
+    add_var cc_i 1
+    set_condexp cc_i < 40
+  endloop
+return
+
+# rock number hai is destroyed: score, sound, debris, split
+def_func hit_ast
+  set_var h_sz Asz[hai]
+  set_var h_x Ax[hai]
+  set_var h_y Ay[hai]
+  set_var Asz[hai] 0
+  set_var h_pt Pts[h_sz]
+  set_var sc_d h_pt
+  call_func add_score
+  set_condexp h_sz == 3
+  do_if Condexp
+    beep 260 90 70
+    beep 220 140 55
+    beep 180 210 40
+    beep 140 330 25
+  enddo
+  set_condexp h_sz == 2
+  do_if Condexp
+    beep 170 120 60
+    beep 140 190 45
+    beep 100 300 30
+  enddo
+  set_condexp h_sz == 1
+  do_if Condexp
+    beep 110 200 50
+    beep 80 320 35
+  enddo
+  set_var pq_x h_x
+  set_var pq_y h_y
+  set_var pq_n h_sz
+  mul_var pq_n 3
+  add_var pq_n 2
+  call_func burst
+  set_condexp h_sz > 1
+  do_if Condexp
+    sub_var h_sz 1
+    set_var spx h_x
+    set_var spy h_y
+    set_var spz h_sz
+    randpcg OFF h_ef
+    mul_var h_ef 0.5
+    set_var spe h_ef
+    call_func spawn_ast
+    randpcg OFF h_ef
+    mul_var h_ef 0.5
+    set_var spe h_ef
+    call_func spawn_ast
+  enddo
+return
+
+# spawn pq_n debris particles at (pq_x,pq_y)
+def_func burst
+  set_var pb 0
+  set_var pc 0
+  set_condexp pb < 40
+  loop_while Condexp
+    set_condexp Qlf[pb] == 0
+    do_if Condexp
+      randpcg OFF pr_f
+      mul_var pr_f 64.0
+      set_var pr_i pr_f
+      math_var pr_i imod 64
+      randpcg OFF pr_g
+      mul_var pr_g 2.5
+      add_var pr_g 0.5
+      set_var pr_c CosT[pr_i]
+      mul_var pr_c pr_g
+      set_var pr_s SinT[pr_i]
+      mul_var pr_s pr_g
+      set_var Qx[pb] pq_x
+      set_var Qy[pb] pq_y
+      set_var Qvx[pb] pr_c
+      set_var Qvy[pb] pr_s
+      randpcg OFF pr_h
+      mul_var pr_h 15.0
+      add_var pr_h 12.0
+      set_var Qlf[pb] pr_h
+      add_var pc 1
+      set_condexp pc >= pq_n
+      do_if Condexp
+        set_var pb 40
+      enddo
+    enddo
+    add_var pb 1
+    set_condexp pb < 40
+  endloop
+return
+
+# ===========================================================================
+#  drawing
+# ===========================================================================
+# draw the closed polygon of dn vertices held in Vx, Vy
+def_func draw_closed
+  set_var dc_k 0
+  set_condexp dc_k < dn
+  loop_while Condexp
+    set_var dc_n dc_k
+    add_var dc_n 1
+    math_var dc_n imod dn
+    preview_draw_cursor Vx[dc_k] Vy[dc_k]
+    preview_draw_shape 1 0 Vx[dc_n] Vy[dc_n]
+    add_var dc_k 1
+    set_condexp dc_k < dn
+  endloop
+return
+
+# draw one rock outline: centre dcx,dcy rotation drt shape dshp radius dbs
+def_func draw_poly
+  # whole-rock rotation (table units 0..64 -> radians)
+  set_var dp_ang dra
+  mul_var dp_ang 0.09817477
+  set_var dp_cr dp_ang
+  math_var dp_cr cos
+  set_var dp_sr dp_ang
+  math_var dp_sr sin
+  # stretch along the long axis, squeeze across it (area stays constant)
+  set_var dp_ea dlg
+  mul_var dp_ea 0.55
+  add_var dp_ea 1.0
+  set_var dp_eb 1.0
+  div_var dp_eb dp_ea
+  set_var dp_k 0
+  set_condexp dp_k < 8
+  loop_while Condexp
+    set_var dp_i dp_k
+    mul_var dp_i 8
+    set_var dp_j dshp
+    mul_var dp_j 8
+    add_var dp_j dp_k
+    set_var dp_rt Rad[dp_j]
+    mul_var dp_rt dbs
+    set_var dp_lx CosT[dp_i]
+    mul_var dp_lx dp_rt
+    mul_var dp_lx dp_ea
+    set_var dp_ly SinT[dp_i]
+    mul_var dp_ly dp_rt
+    mul_var dp_ly dp_eb
+    set_var dp_xx dp_lx
+    mul_var dp_xx dp_cr
+    set_var dp_t dp_ly
+    mul_var dp_t dp_sr
+    sub_var dp_xx dp_t
+    add_var dp_xx dcx
+    set_var dp_yy dp_lx
+    mul_var dp_yy dp_sr
+    set_var dp_t dp_ly
+    mul_var dp_t dp_cr
+    add_var dp_yy dp_t
+    add_var dp_yy dcy
+    set_var Vx[dp_k] dp_xx
+    set_var Vy[dp_k] dp_yy
+    add_var dp_k 1
+    set_condexp dp_k < 8
+  endloop
+  set_var dn 8
+  call_func draw_closed
+return
+
+# point (sd_u,sd_v) in ship coordinates (u forward, v to the side) -> screen (sd_px,sd_py)
+def_func pt_uv
+  set_var sd_px sd_u
+  mul_var sd_px sd_fx
+  set_var sd_t sd_v
+  mul_var sd_t sd_vx
+  add_var sd_px sd_t
+  add_var sd_px dsx
+  set_var sd_py sd_u
+  mul_var sd_py sd_fy
+  set_var sd_t sd_v
+  mul_var sd_t sd_vy
+  add_var sd_py sd_t
+  add_var sd_py dsy
+return
+
+# solid fill: fl_n+1 lines; line j runs from (sd_x1,sd_y1)+j*(sd_dx1,sd_dy1) to (sd_x2,sd_y2)+j*(sd_dx2,sd_dy2)
+def_func fill_run
+  set_var fl_j 0
+  set_condexp fl_j <= fl_n
+  loop_while Condexp
+    set_var fl_a sd_x1
+    set_var fl_b sd_y1
+    preview_draw_cursor fl_a fl_b
+    set_var fl_a sd_x2
+    set_var fl_b sd_y2
+    preview_draw_shape 1 0 fl_a fl_b
+    add_var sd_x1 sd_dx1
+    add_var sd_y1 sd_dy1
+    add_var sd_x2 sd_dx2
+    add_var sd_y2 sd_dy2
+    add_var fl_j 1
+    set_condexp fl_j <= fl_n
+  endloop
+return
+
+# the ship: centre dsx,dsy heading dsh scale dsk, flame if dsf
+def_func draw_ship
+  set_var sd_fx CosT[dsh]
+  mul_var sd_fx dsk
+  set_var sd_fy SinT[dsh]
+  mul_var sd_fy dsk
+  set_var sd_vx SinT[dsh]
+  mul_var sd_vx dsk
+  mul_var sd_vx -1.0
+  set_var sd_vy CosT[dsh]
+  mul_var sd_vy dsk
+  preview_draw_lwidth 2
+  # body: a rectangle (9 parallel lines)
+  preview_draw_colour 225 230 245
+  set_var sd_u -10.0
+  set_var sd_v -4.0
+  call_func pt_uv
+  set_var sd_x1 sd_px
+  set_var sd_y1 sd_py
+  set_var sd_u 6.0
+  call_func pt_uv
+  set_var sd_x2 sd_px
+  set_var sd_y2 sd_py
+  set_var sd_dx1 sd_vx
+  set_var sd_dy1 sd_vy
+  set_var sd_dx2 sd_vx
+  set_var sd_dy2 sd_vy
+  set_var fl_n 8
+  call_func fill_run
+  # nose: a triangle fanned out from its tip
+  set_var sd_u 15.0
+  set_var sd_v 0.0
+  call_func pt_uv
+  set_var sd_x1 sd_px
+  set_var sd_y1 sd_py
+  set_var sd_u 6.0
+  set_var sd_v -4.0
+  call_func pt_uv
+  set_var sd_x2 sd_px
+  set_var sd_y2 sd_py
+  set_var sd_dx1 0.0
+  set_var sd_dy1 0.0
+  set_var sd_dx2 sd_vx
+  set_var sd_dy2 sd_vy
+  set_var fl_n 8
+  call_func fill_run
+  # the two right-angled fins, in a different colour
+  preview_draw_colour 255 90 70
+  set_var sd_u -10.0
+  set_var sd_v 4.0
+  call_func pt_uv
+  set_var sd_x1 sd_px
+  set_var sd_y1 sd_py
+  set_var sd_u -2.0
+  call_func pt_uv
+  set_var sd_x2 sd_px
+  set_var sd_y2 sd_py
+  set_var sd_dx1 sd_vx
+  set_var sd_dy1 sd_vy
+  set_var sd_t sd_fx
+  mul_var sd_t -1.142857
+  add_var sd_t sd_vx
+  set_var sd_dx2 sd_t
+  set_var sd_t sd_fy
+  mul_var sd_t -1.142857
+  add_var sd_t sd_vy
+  set_var sd_dy2 sd_t
+  set_var fl_n 7
+  call_func fill_run
+  set_var sd_u -10.0
+  set_var sd_v -4.0
+  call_func pt_uv
+  set_var sd_x1 sd_px
+  set_var sd_y1 sd_py
+  set_var sd_u -2.0
+  call_func pt_uv
+  set_var sd_x2 sd_px
+  set_var sd_y2 sd_py
+  set_var sd_dx1 sd_vx
+  mul_var sd_dx1 -1.0
+  set_var sd_dy1 sd_vy
+  mul_var sd_dy1 -1.0
+  set_var sd_t sd_fx
+  mul_var sd_t -1.142857
+  sub_var sd_t sd_vx
+  set_var sd_dx2 sd_t
+  set_var sd_t sd_fy
+  mul_var sd_t -1.142857
+  sub_var sd_t sd_vy
+  set_var sd_dy2 sd_t
+  set_var fl_n 7
+  call_func fill_run
+  # a small round window on the nose end of the body
+  preview_draw_colour 90 200 255
+  set_var sd_u 3.0
+  set_var sd_v 0.0
+  call_func pt_uv
+  set_var fl_a sd_px
+  set_var fl_b sd_py
+  set_var sd_t dsk
+  mul_var sd_t 2.0
+  set_var fl_c sd_t
+  set_condexp fl_c < 1
+  do_if Condexp
+    set_var fl_c 1
+  enddo
+  preview_draw_cursor fl_a fl_b
+  preview_draw_shape 3 1 fl_c fl_c
+  # engine flame
+  do_if dsf
+    preview_draw_colour 255 170 40
+    set_var sd_u -20.0
+    set_var sd_v 0.0
+    call_func pt_uv
+    set_var fl_c sd_px
+    set_var fl_d sd_py
+    set_var sd_u -10.0
+    set_var sd_v -2.0
+    call_func pt_uv
+    set_var fl_a sd_px
+    set_var fl_b sd_py
+    preview_draw_cursor fl_a fl_b
+    preview_draw_shape 1 0 fl_c fl_d
+    set_var sd_v 0.0
+    call_func pt_uv
+    set_var fl_a sd_px
+    set_var fl_b sd_py
+    preview_draw_cursor fl_a fl_b
+    preview_draw_shape 1 0 fl_c fl_d
+    set_var sd_v 2.0
+    call_func pt_uv
+    set_var fl_a sd_px
+    set_var fl_b sd_py
+    preview_draw_cursor fl_a fl_b
+    preview_draw_shape 1 0 fl_c fl_d
+  enddo
+  preview_draw_lwidth 1
+return
+
+# a small upright ship icon centred on (ic_cx,ic_cy), for the ships-remaining bar
+def_func draw_icon
+  preview_draw_lwidth 1
+  preview_draw_colour 225 230 245
+  set_var ic_x ic_cx
+  sub_var ic_x 3
+  set_var ic_y ic_cy
+  sub_var ic_y 5
+  set_var ic_x2 ic_cx
+  add_var ic_x2 3
+  set_var ic_y2 ic_cy
+  add_var ic_y2 6
+  preview_draw_cursor ic_x ic_y
+  preview_draw_shape 2 1 ic_x2 ic_y2
+  set_var ic_k -3
+  set_condexp ic_k <= 3
+  loop_while Condexp
+    set_var ic_x ic_cx
+    add_var ic_x ic_k
+    set_var ic_y ic_cy
+    sub_var ic_y 5
+    set_var ic_x2 ic_cx
+    set_var ic_y2 ic_cy
+    sub_var ic_y2 13
+    preview_draw_cursor ic_x2 ic_y2
+    preview_draw_shape 1 0 ic_x ic_y
+    add_var ic_k 1
+    set_condexp ic_k <= 3
+  endloop
+  preview_draw_colour 255 90 70
+  set_var ic_k 0
+  set_condexp ic_k <= 5
+  loop_while Condexp
+    set_var ic_ft ic_k
+    mul_var ic_ft 1.4
+    sub_var ic_ft 1.0
+    add_var ic_ft ic_cy
+    set_var ic_y2 ic_ft
+    set_var ic_y ic_cy
+    add_var ic_y 6
+    set_var ic_x ic_cx
+    add_var ic_x 3
+    add_var ic_x ic_k
+    preview_draw_cursor ic_x ic_y
+    preview_draw_shape 1 0 ic_x ic_y2
+    set_var ic_x ic_cx
+    sub_var ic_x 3
+    sub_var ic_x ic_k
+    preview_draw_cursor ic_x ic_y
+    preview_draw_shape 1 0 ic_x ic_y2
+    add_var ic_k 1
+    set_condexp ic_k <= 5
+  endloop
+return
+
+def_func draw_frame
+  preview_draw_clear
+  # rocks
+  preview_draw_colour 255 225 50
+  set_var df_i 0
+  set_condexp df_i < 40
+  loop_while Condexp
+    set_condexp Asz[df_i] > 0
+    do_if Condexp
+      set_var dcx Ax[df_i]
+      set_var dcy Ay[df_i]
+      set_var dra Arf[df_i]
+      set_var dlg Ael[df_i]
+      set_var dshp Ashp[df_i]
+      set_var dbs Rsz[Asz[df_i]]
+      call_func draw_poly
+    enddo
+    add_var df_i 1
+    set_condexp df_i < 40
+  endloop
+  # wreckage and survivors (full-colour sprites)
+  call_func draw_flot
+  # ship (blinks while invulnerable)
+  set_condexp salive == 1
+  do_if Condexp
+    set_var df_b inv
+    math_var df_b imod 6
+    set_condexp inv == 0
+    set_var df_v Condexp
+    set_condexp df_b < 3
+    add_var df_v Condexp
+    set_condexp df_v > 0
+    do_if Condexp
+      preview_draw_colour 255 200 120
+      set_var dsx shx
+      set_var dsy shy
+      set_var dsh shh
+      set_var dsk 1.0
+      set_condexp thr > 0
+      set_var dsf Condexp
+      call_func draw_ship
+    enddo
+  enddo
+  # bolts
+  preview_draw_colour 120 255 255
+  set_var dr_i 0
+  set_condexp dr_i < 6
+  loop_while Condexp
+    set_condexp Blf[dr_i] > 0
+    do_if Condexp
+      set_var dr_x Bx[dr_i]
+      set_var dr_y By[dr_i]
+      set_var dr_x2 dr_x
+      add_var dr_x2 2
+      set_var dr_y2 dr_y
+      add_var dr_y2 2
+      set_var dr_x3 dr_x
+      sub_var dr_x3 2
+      set_var dr_y3 dr_y
+      sub_var dr_y3 2
+      preview_draw_cursor dr_x3 dr_y
+      preview_draw_shape 1 0 dr_x2 dr_y
+      preview_draw_cursor dr_x dr_y3
+      preview_draw_shape 1 0 dr_x dr_y2
+    enddo
+    add_var dr_i 1
+    set_condexp dr_i < 6
+  endloop
+  # debris
+  preview_draw_colour 255 170 60
+  set_var dr_i 0
+  set_condexp dr_i < 40
+  loop_while Condexp
+    set_condexp Qlf[dr_i] > 0
+    do_if Condexp
+      set_var dr_x Qx[dr_i]
+      set_var dr_y Qy[dr_i]
+      set_var dr_x2 dr_x
+      add_var dr_x2 1
+      set_var dr_y2 dr_y
+      add_var dr_y2 1
+      preview_draw_cursor dr_x dr_y
+      preview_draw_shape 2 1 dr_x2 dr_y2
+    enddo
+    add_var dr_i 1
+    set_condexp dr_i < 40
+  endloop
+  # score pop-ups
+  call_func draw_pops
+  # left bar: ships remaining at the top, level, best and score at the bottom
+  preview_draw_colour 14 18 66
+  preview_draw_cursor 0 0
+  preview_draw_shape 2 1 71 479
+  preview_draw_colour 70 85 200
+  preview_draw_cursor 72 0
+  preview_draw_shape 1 0 72 479
+  set_var dr_n lives
+  set_condexp dr_n > 6
+  do_if Condexp
+    set_var dr_n 6
+  enddo
+  set_var dr_i 0
+  set_condexp dr_i < dr_n
+  loop_while Condexp
+    set_var ic_cx 36
+    set_var ic_cy dr_i
+    mul_var ic_cy 44
+    add_var ic_cy 34
+    call_func draw_icon
+    add_var dr_i 1
+    set_condexp dr_i < dr_n
+  endloop
+  set_var hsv hiscore
+  set_condexp score > hsv
+  do_if Condexp
+    set_var hsv score
+  enddo
+  preview_draw_colour 150 165 235
+  preview_draw_cursor 4 318
+  preview_draw_string 1 LEVEL
+  preview_draw_cursor 4 366
+  preview_draw_string 1 HI-SCORE
+  preview_draw_cursor 4 414
+  preview_draw_string 1 SCORE
+  preview_draw_colour 255 255 255
+  preview_draw_cursor 4 330
+  preview_draw_string 2 level
+  preview_draw_cursor 4 378
+  preview_draw_string 1 hsv
+  set_condexp score < 10000
+  do_if Condexp
+    preview_draw_cursor 4 428
+    preview_draw_string 2 score
+  else
+    preview_draw_cursor 4 432
+    preview_draw_string 1 score
+  enddo
+  # survivors rescued: label, programmable-character icon, count
+  preview_draw_colour 150 165 235
+  preview_draw_cursor 4 270
+  preview_draw_string 1 SAVED
+  preview_draw_colour 240 244 255
+  preview_draw_cursor 6 284
+  preview_draw_string 2 @
+  preview_draw_colour 255 200 60
+  preview_draw_cursor 6 284
+  preview_draw_string 2 $
+  preview_draw_colour 255 255 255
+  set_condexp saved < 100
+  do_if Condexp
+    preview_draw_cursor 30 286
+    preview_draw_string 2 saved
+  else
+    preview_draw_cursor 28 290
+    preview_draw_string 1 saved
+  enddo
+  # pause banner
+  set_condexp paused == 1
+  do_if Condexp
+    preview_draw_colour 255 255 255
+    preview_draw_cursor 260 220
+    preview_draw_string 4 PAUSED
+  enddo
+return
+
+# ===========================================================================
+#  sprites: build the 7 base pictures from rows of letters (palette in init),
+#  then derive the three other quarter-turn orientations of each
+# ===========================================================================
+def_func load_sprites
+  # base 0: hull A
+  set_var ld_p 0
+  set_str ld_s ....................
+  call_func ld_row
+  set_str ld_s ....................
+  call_func ld_row
+  set_str ld_s ........KKKKK.......
+  call_func ld_row
+  set_str ld_s .....KKKLLLRRKKKK...
+  call_func ld_row
+  set_str ld_s ...KKLLLGGGRRLLLLK..
+  call_func ld_row
+  set_str ld_s ..KLLGGGGGGRRGGGDK..
+  call_func ld_row
+  set_str ld_s ..KLGGGGGGGRRGWGDK..
+  call_func ld_row
+  set_str ld_s ..KLGGGGGGGRRGGGDK..
+  call_func ld_row
+  set_str ld_s .KLGGWGGGGGRRGGGDK..
+  call_func ld_row
+  set_str ld_s .KLGGGGGGGGRRGGDK...
+  call_func ld_row
+  set_str ld_s .KLGGGKGGGGRRGDK....
+  call_func ld_row
+  set_str ld_s .KLGGGGKGGGRRDK.....
+  call_func ld_row
+  set_str ld_s ..KLGGGGKGGRRGLK....
+  call_func ld_row
+  set_str ld_s ..KLGGWGGGGRRGGLK...
+  call_func ld_row
+  set_str ld_s ..KLGGGGGGGRRGGGLK..
+  call_func ld_row
+  set_str ld_s ...KLDDDGGGRRDDDK...
+  call_func ld_row
+  set_str ld_s ....KKKKLDDRRKKK....
+  call_func ld_row
+  set_str ld_s ........KKKKK.......
+  call_func ld_row
+  set_str ld_s ....................
+  call_func ld_row
+  set_str ld_s ....................
+  call_func ld_row
+  # base 1: engine
+  set_var ld_p 1600
+  set_str ld_s ....................
+  call_func ld_row
+  set_str ld_s ....................
+  call_func ld_row
+  set_str ld_s ................K...
+  call_func ld_row
+  set_str ld_s .....KKKK.....KKDK..
+  call_func ld_row
+  set_str ld_s ....KLLLLK..KKDDDK..
+  call_func ld_row
+  set_str ld_s ....KGGGGK.KDDDDDK..
+  call_func ld_row
+  set_str ld_s ..KKKDDDDKKDDDDDOK..
+  call_func ld_row
+  set_str ld_s .KLLLLLLLLLDDDOOOK..
+  call_func ld_row
+  set_str ld_s KWWGGDGGDGGDOOOOOK..
+  call_func ld_row
+  set_str ld_s KWWGGDGGDGGDOOYYYYK.
+  call_func ld_row
+  set_str ld_s KWWGGDGGDGGDOOYYYYK.
+  call_func ld_row
+  set_str ld_s KWWGGDGGDGGDOOYYYYK.
+  call_func ld_row
+  set_str ld_s KWWGGDGGDGGDDDOOOK..
+  call_func ld_row
+  set_str ld_s .KDDDDDDDDDDDDDDOK..
+  call_func ld_row
+  set_str ld_s ..KKKKKKKKKKDDDDDK..
+  call_func ld_row
+  set_str ld_s ...KYK......KKDDDK..
+  call_func ld_row
+  set_str ld_s ..KYK.........KKDK..
+  call_func ld_row
+  set_str ld_s ..KYK...........K...
+  call_func ld_row
+  set_str ld_s ...K................
+  call_func ld_row
+  set_str ld_s ....................
+  call_func ld_row
+  # base 2: solar panel
+  set_var ld_p 3200
+  set_str ld_s ....................
+  call_func ld_row
+  set_str ld_s ....................
+  call_func ld_row
+  set_str ld_s .KKKKKKKKKKKKKKK....
+  call_func ld_row
+  set_str ld_s KLLLLLLLLLLLLLLLK...
+  call_func ld_row
+  set_str ld_s KLBBBBbBBBbBBBbBBK..
+  call_func ld_row
+  set_str ld_s KLBWBBbBBBbBBBbKBBK.
+  call_func ld_row
+  set_str ld_s KLBBBBbBBBbBBBKBBBLK
+  call_func ld_row
+  set_str ld_s KLbbbbbbbbbbbbKbbbLK
+  call_func ld_row
+  set_str ld_s KLBBBBbBBBbWBKbBBBLK
+  call_func ld_row
+  set_str ld_s KLBBBBbBBBbBBBbBBBLK
+  call_func ld_row
+  set_str ld_s KLBBBBbBBBbBBBbBBBLK
+  call_func ld_row
+  set_str ld_s KLLLLLLLLLLLLLLLLLLK
+  call_func ld_row
+  set_str ld_s .KKKKKKKKGGKKKKKKKK.
+  call_func ld_row
+  set_str ld_s ..KYK...KGGK........
+  call_func ld_row
+  set_str ld_s .KYK....KGGK........
+  call_func ld_row
+  set_str ld_s .KYK...KKGGKK.......
+  call_func ld_row
+  set_str ld_s ..K...KLLLLLLK......
+  call_func ld_row
+  set_str ld_s ......KDDDDDDK......
+  call_func ld_row
+  set_str ld_s ......KDDDDDDK......
+  call_func ld_row
+  set_str ld_s .......KKKKKK.......
+  call_func ld_row
+  # base 3: coil
+  set_var ld_p 4800
+  set_str ld_s ......KKKKKKK.......
+  call_func ld_row
+  set_str ld_s .....KpppPPPPK......
+  call_func ld_row
+  set_str ld_s ...KKPPppPPPppKK....
+  call_func ld_row
+  set_str ld_s ..KPPPPppPPPpppPK...
+  call_func ld_row
+  set_str ld_s ..KpPPPppPPPppPPK...
+  call_func ld_row
+  set_str ld_s .KpppPPPpPPppPPPPK..
+  call_func ld_row
+  set_str ld_s KPppppPPCCCpPPPPPpK.
+  call_func ld_row
+  set_str ld_s KPPPPppCCCCCPPppppK.
+  call_func ld_row
+  set_str ld_s KPPPPPCCWWWCCpppLLLK
+  call_func ld_row
+  set_str ld_s KPPPPPCCWWWCCPPPGGGK
+  call_func ld_row
+  set_str ld_s KpppppCCWWWCCPPPGGGK
+  call_func ld_row
+  set_str ld_s KppppPPCCCCCppPPDDDK
+  call_func ld_row
+  set_str ld_s KpPPPPPpCCCPPppppYK.
+  call_func ld_row
+  set_str ld_s .KPPPPppPPpPPPppYK..
+  call_func ld_row
+  set_str ld_s ..KPPppPPPppPPPYK...
+  call_func ld_row
+  set_str ld_s ..KPpppPPPppPPPPK...
+  call_func ld_row
+  set_str ld_s ...KKppPPPppPPKK....
+  call_func ld_row
+  set_str ld_s .....KPPPPpppK......
+  call_func ld_row
+  set_str ld_s ......KKKKKKK.......
+  call_func ld_row
+  set_str ld_s ....................
+  call_func ld_row
+  # base 4: survivor A
+  set_var ld_p 6400
+  set_str ld_s ........KKK.........
+  call_func ld_row
+  set_str ld_s .......KWWWK........
+  call_func ld_row
+  set_str ld_s ......KWWWWWK.......
+  call_func ld_row
+  set_str ld_s .....KWWWWWWWK......
+  call_func ld_row
+  set_str ld_s .....KWWYYVVWK......
+  call_func ld_row
+  set_str ld_s .....KWWVVVVWK......
+  call_func ld_row
+  set_str ld_s ......KWVVVVK.......
+  call_func ld_row
+  set_str ld_s .....KKKWWWKK.......
+  call_func ld_row
+  set_str ld_s .KKKKDDSSSSSSKKKKKK.
+  call_func ld_row
+  set_str ld_s KOOSSSSSSSSSSSSSSOOK
+  call_func ld_row
+  set_str ld_s KOOSSSSSSRRSSSSSSOOK
+  call_func ld_row
+  set_str ld_s .KKKKDDSSRRSSKKKKKK.
+  call_func ld_row
+  set_str ld_s ....KDDSSSSSSK......
+  call_func ld_row
+  set_str ld_s ....KDDOOOOOOK......
+  call_func ld_row
+  set_str ld_s .....KKKSSKSSK......
+  call_func ld_row
+  set_str ld_s ......KSSSKSSSK.....
+  call_func ld_row
+  set_str ld_s ...KKKSSSK.KSSSKK...
+  call_func ld_row
+  set_str ld_s ..KOOOOSK...KOOOOK..
+  call_func ld_row
+  set_str ld_s ..KOOOOK....KOOOOK..
+  call_func ld_row
+  set_str ld_s ...KKKK......KKKK...
+  call_func ld_row
+  # base 5: survivor B
+  set_var ld_p 8000
+  set_str ld_s ........KKK.........
+  call_func ld_row
+  set_str ld_s .......KWWWK........
+  call_func ld_row
+  set_str ld_s ...KK.KWWWWWK..KK...
+  call_func ld_row
+  set_str ld_s ..KOOKWWWWWWWKKOOK..
+  call_func ld_row
+  set_str ld_s ..KOOKWWYYVVWKKOOK..
+  call_func ld_row
+  set_str ld_s ...KSSWWVVVVWKKSSK..
+  call_func ld_row
+  set_str ld_s ...KSSSWVVVVKKSSSK..
+  call_func ld_row
+  set_str ld_s ....KSSSWWWKKSSSK...
+  call_func ld_row
+  set_str ld_s ....KDSSSSSSSSSK....
+  call_func ld_row
+  set_str ld_s ....KDSSSSSSSSSK....
+  call_func ld_row
+  set_str ld_s ....KDDSSRRSSSK.....
+  call_func ld_row
+  set_str ld_s ....KDDSSRRSSK......
+  call_func ld_row
+  set_str ld_s ....KDDSSSSSSK......
+  call_func ld_row
+  set_str ld_s ....KDDOOOOOOK......
+  call_func ld_row
+  set_str ld_s .....KKKSSKSSK......
+  call_func ld_row
+  set_str ld_s .......KSSKSSK......
+  call_func ld_row
+  set_str ld_s ......KSSSKSSSK.....
+  call_func ld_row
+  set_str ld_s ......KSSK.KSSK.....
+  call_func ld_row
+  set_str ld_s .....KOOOKKOOOK.....
+  call_func ld_row
+  set_str ld_s ......KKK..KKK......
+  call_func ld_row
+  # base 6: hull B
+  set_var ld_p 9600
+  set_str ld_s ....................
+  call_func ld_row
+  set_str ld_s ....KKK.............
+  call_func ld_row
+  set_str ld_s ...KRLLKKK..........
+  call_func ld_row
+  set_str ld_s ..KRRRRRRLK.........
+  call_func ld_row
+  set_str ld_s ..KLGGGGRRRKK.......
+  call_func ld_row
+  set_str ld_s ..KLGGGGGGRRLK......
+  call_func ld_row
+  set_str ld_s ..KLGGGCCGGRRLK.....
+  call_func ld_row
+  set_str ld_s ..KLGGGCCGGGRRLK....
+  call_func ld_row
+  set_str ld_s ..KLGGGGGGGGGRRK....
+  call_func ld_row
+  set_str ld_s ..KLDDGGGGCCGGRRK...
+  call_func ld_row
+  set_str ld_s ...KKKLGGGCCGGGRLK..
+  call_func ld_row
+  set_str ld_s ......KLGGGGGGGRRK..
+  call_func ld_row
+  set_str ld_s .......KLGGGGCCGRK..
+  call_func ld_row
+  set_str ld_s ........KLGGGCCGRLK.
+  call_func ld_row
+  set_str ld_s .........KLGGGGGRDK.
+  call_func ld_row
+  set_str ld_s .........KLGGGGGRRK.
+  call_func ld_row
+  set_str ld_s .........KLDDDDDRK..
+  call_func ld_row
+  set_str ld_s ..........KKKKKKK...
+  call_func ld_row
+  set_str ld_s ....................
+  call_func ld_row
+  set_str ld_s ....................
+  call_func ld_row
+  set_var rt_b 0
+  set_condexp rt_b < 7
+  loop_while Condexp
+    call_func rot_base
+    add_var rt_b 1
+    set_condexp rt_b < 7
+  endloop
+return
+
+# one picture row (20 letters in ld_s) -> 20 pixels at Spx[ld_p...]; '.' is transparent
+def_func ld_row
+  set_var ld_c 0
+  set_condexp ld_c < 20
+  loop_while Condexp
+    eval_char ld_s ld_c ld_k
+    set_var Spx[ld_p] Pal[ld_k]
+    add_var ld_p 1
+    add_var ld_c 1
+    set_condexp ld_c < 20
+  endloop
+return
+
+# base rt_b: make orientations 1..3 by turning the previous one a quarter turn clockwise
+# (destination pixel row,col comes from source pixel 19-col,row); rt_p = start of the previous
+# orientation, rt_d = running destination index
+def_func rot_base
+  set_var rt_r 1
+  set_condexp rt_r < 4
+  loop_while Condexp
+    set_var rt_p rt_b
+    mul_var rt_p 1600
+    set_var rt_s rt_r
+    sub_var rt_s 1
+    mul_var rt_s 400
+    add_var rt_p rt_s
+    set_var rt_d rt_p
+    add_var rt_d 400
+    set_var rt_row 0
+    set_condexp rt_row < 20
+    loop_while Condexp
+      set_var rt_s rt_p
+      add_var rt_s 380
+      add_var rt_s rt_row
+      set_var rt_col 0
+      set_condexp rt_col < 20
+      loop_while Condexp
+        set_var Spx[rt_d] Spx[rt_s]
+        add_var rt_d 1
+        sub_var rt_s 20
+        add_var rt_col 1
+        set_condexp rt_col < 20
+      endloop
+      add_var rt_row 1
+      set_condexp rt_row < 20
+    endloop
+    add_var rt_r 1
+    set_condexp rt_r < 4
+  endloop
+return
+
+# ===========================================================================
+#  drifting wreckage and survivors
+# ===========================================================================
+# draw the 20x20 sprite at element gl_o of Spx, centred on (gl_x,gl_y): the list in Gd is
+# [ENV cursor x y][CGLYPH 20 20][400 pixels][END]; math_array copies the pixels in one go
+def_func draw_glyph
+  set_var gl_cx gl_x
+  sub_var gl_cx gloff
+  set_var gl_cy gl_y
+  sub_var gl_cy gloff
+  set_var Gd[2] gl_cx
+  set_var Gd[3] gl_cy
+  math_array Gd[7] = Spx[gl_o]
+  set_var Gd[407] -8
+  preview_draw_array Gd[0]
+return
+
+def_func draw_flot
+  set_var dv_i 0
+  set_condexp dv_i < 16
+  loop_while Condexp
+    set_condexp Ftp[dv_i] > 0
+    do_if Condexp
+      # base picture; a survivor alternates between two poses (flailing)
+      set_var dv_b Fbs[dv_i]
+      set_condexp Ftp[dv_i] == 5
+      do_if Condexp
+        set_var dv_t Fph[dv_i]
+        div_var dv_t 12
+        math_var dv_t imod 2
+        add_var dv_b dv_t
+      enddo
+      # orientation 0..3 from the tumble angle
+      set_var dv_f Fro[dv_i]
+      math_var dv_f floor
+      set_var dv_r dv_f
+      math_var dv_r imod 4
+      mul_var dv_b 4
+      add_var dv_b dv_r
+      set_var dv_o dv_b
+      mul_var dv_o 400
+      set_var gl_o dv_o
+      set_var gl_x Fx[dv_i]
+      set_var gl_y Fy[dv_i]
+      call_func draw_glyph
+    enddo
+    add_var dv_i 1
+    set_condexp dv_i < 16
+  endloop
+return
+
+def_func upd_flot
+  set_var nflot 0
+  set_var uf_i 0
+  set_condexp uf_i < 16
+  loop_while Condexp
+    set_condexp Ftp[uf_i] > 0
+    do_if Condexp
+      add_var nflot 1
+      add_var Fx[uf_i] Fvx[uf_i]
+      add_var Fy[uf_i] Fvy[uf_i]
+      set_var ex_r 12.0
+      call_func set_bounds
+      set_var wx Fx[uf_i]
+      set_var wy Fy[uf_i]
+      call_func wrap_w
+      set_var Fx[uf_i] wx
+      set_var Fy[uf_i] wy
+      add_var Fro[uf_i] Fspin[uf_i]
+      set_condexp Fro[uf_i] >= 4.0
+      do_if Condexp
+        sub_var Fro[uf_i] 4.0
+      enddo
+      set_condexp Fro[uf_i] < 0.0
+      do_if Condexp
+        add_var Fro[uf_i] 4.0
+      enddo
+      add_var Fph[uf_i] 1
+    enddo
+    add_var uf_i 1
+    set_condexp uf_i < 16
+  endloop
+return
+
+# create one drifting object: type sf_tp at (sf_x,sf_y) with velocity about (sf_vx,sf_vy)
+def_func spawn_flot
+  set_var sf_k 0
+  set_var sf_f 0
+  set_var sf_i 0
+  set_condexp sf_i < 16
+  loop_while Condexp
+    set_condexp Ftp[sf_i] == 0
+    do_if Condexp
+      set_var sf_f sf_i
+      set_var sf_k 1
+      set_var sf_i 16
+    else
+      add_var sf_i 1
+    enddo
+    set_condexp sf_i < 16
+  endloop
+  set_condexp sf_k == 1
+  do_if Condexp
+    set_var Ftp[sf_f] sf_tp
+    set_var Fx[sf_f] sf_x
+    set_var Fy[sf_f] sf_y
+    randpcg OFF sf_r
+    mul_var sf_r 0.5
+    sub_var sf_r 0.25
+    add_var sf_r sf_vx
+    set_var Fvx[sf_f] sf_r
+    randpcg OFF sf_r
+    mul_var sf_r 0.5
+    sub_var sf_r 0.25
+    add_var sf_r sf_vy
+    set_var Fvy[sf_f] sf_r
+    # base picture (hull plates come in two shapes)
+    set_var Fbs[sf_f] Fbt[sf_tp]
+    set_condexp sf_tp == 1
+    do_if Condexp
+      randpcg OFF sf_r
+      set_condexp sf_r < 0.5
+      do_if Condexp
+        set_var Fbs[sf_f] 6
+      enddo
+    enddo
+    # tumble: 0.012..0.042 quarter turns per frame, survivors half as fast, random direction
+    randpcg OFF sf_r
+    mul_var sf_r 0.03
+    add_var sf_r 0.012
+    set_condexp sf_tp == 5
+    do_if Condexp
+      mul_var sf_r 0.5
+    enddo
+    randpcg OFF sf_s
+    set_condexp sf_s < 0.5
+    do_if Condexp
+      mul_var sf_r -1.0
+    enddo
+    set_var Fspin[sf_f] sf_r
+    randpcg OFF sf_r
+    mul_var sf_r 4.0
+    set_var Fro[sf_f] sf_r
+    randpcg OFF sf_r
+    mul_var sf_r 24.0
+    set_var Fph[sf_f] sf_r
+  enddo
+return
+
+# one object of type sf_tp near (wr_x,wr_y), moving with the wreck (wr_vx,wr_vy)
+def_func wr_place
+  randpcg OFF wr_f
+  mul_var wr_f 60.0
+  sub_var wr_f 30.0
+  add_var wr_f wr_x
+  set_var sf_x wr_f
+  randpcg OFF wr_f
+  mul_var wr_f 60.0
+  sub_var wr_f 30.0
+  add_var wr_f wr_y
+  set_var sf_y wr_f
+  set_var sf_vx wr_vx
+  set_var sf_vy wr_vy
+  call_func spawn_flot
+return
+
+# a wrecked ship breaks up at the edge of the field, on the side away from your ship:
+# wr_nm pieces of equipment (random types 1..4) and wr_nh survivors, all drifting the same way
+def_func spawn_wreck
+  set_condexp shx < 320.0
+  do_if Condexp
+    set_var wr_x 580.0
+    set_var wr_vx -0.55
+  else
+    set_var wr_x 130.0
+    set_var wr_vx 0.55
+  enddo
+  randpcg OFF wr_f
+  mul_var wr_f 280.0
+  add_var wr_f 100.0
+  set_var wr_y wr_f
+  randpcg OFF wr_f
+  mul_var wr_f 0.5
+  sub_var wr_f 0.25
+  set_var wr_vy wr_f
+  set_var wr_k wr_nm
+  set_condexp wr_k > 0
+  loop_while Condexp
+    randpcg OFF wr_f
+    mul_var wr_f 4.0
+    math_var wr_f floor
+    set_var sf_tp wr_f
+    add_var sf_tp 1
+    call_func wr_place
+    sub_var wr_k 1
+    set_condexp wr_k > 0
+  endloop
+  set_var wr_k wr_nh
+  set_condexp wr_k > 0
+  loop_while Condexp
+    set_var sf_tp 5
+    call_func wr_place
+    sub_var wr_k 1
+    set_condexp wr_k > 0
+  endloop
+return
+
+# every 25..40 seconds another wreck drifts in (while the field has rocks and you are alive)
+def_func wreck_timer
+  set_condexp salive == 1
+  set_var wt_k Condexp
+  set_condexp nast > 0
+  add_var wt_k Condexp
+  set_condexp wt_k == 2
+  do_if Condexp
+    sub_var wrtm 1
+    set_condexp wrtm <= 0
+    do_if Condexp
+      randpcg OFF wt_f
+      mul_var wt_f 450.0
+      add_var wt_f 750.0
+      set_var wrtm wt_f
+      set_condexp nflot < 12
+      do_if Condexp
+        set_var wr_nm 1
+        set_var wr_nh 0
+        randpcg OFF wt_f
+        set_condexp wt_f < 0.6
+        do_if Condexp
+          set_var wr_nh 1
+        enddo
+        call_func spawn_wreck
+      enddo
+    enddo
+  enddo
+return
+
+# bolts against wreckage and survivors
+def_func col_bf
+  set_var bf_i 0
+  set_condexp bf_i < 6
+  loop_while Condexp
+    set_condexp Blf[bf_i] > 0
+    do_if Condexp
+      set_var bf_j 0
+      set_condexp bf_j < 16
+      loop_while Condexp
+        set_condexp Ftp[bf_j] > 0
+        do_if Condexp
+          set_var bf_dx Bx[bf_i]
+          sub_var bf_dx Fx[bf_j]
+          set_var bf_dy By[bf_i]
+          sub_var bf_dy Fy[bf_j]
+          mul_var bf_dx bf_dx
+          mul_var bf_dy bf_dy
+          add_var bf_dx bf_dy
+          set_var bf_r Frd[Ftp[bf_j]]
+          mul_var bf_r bf_r
+          set_condexp bf_dx < bf_r
+          do_if Condexp
+            set_var Blf[bf_i] 0
+            set_var fhai bf_j
+            call_func hit_flot
+            set_var bf_j 16
+          else
+            add_var bf_j 1
+          enddo
+        else
+          add_var bf_j 1
+        enddo
+        set_condexp bf_j < 16
+      endloop
+    enddo
+    add_var bf_i 1
+    set_condexp bf_i < 6
+  endloop
+return
+
+# the ship against wreckage (deadly, like a rock, unless protected) and survivors (rescued if the
+# ship's speed is below rescuemax, otherwise killed exactly as if shot)
+def_func col_sf
+  set_condexp salive == 1
+  do_if Condexp
+    set_var cf_sp shvx
+    mul_var cf_sp cf_sp
+    set_var cf_dy shvy
+    mul_var cf_dy cf_dy
+    add_var cf_sp cf_dy
+    set_var cf_lim rescuemax
+    mul_var cf_lim cf_lim
+    set_var cf_i 0
+    set_condexp cf_i < 16
+    loop_while Condexp
+      set_condexp Ftp[cf_i] > 0
+      do_if Condexp
+        set_var cf_dx shx
+        sub_var cf_dx Fx[cf_i]
+        set_var cf_dy shy
+        sub_var cf_dy Fy[cf_i]
+        mul_var cf_dx cf_dx
+        mul_var cf_dy cf_dy
+        add_var cf_dx cf_dy
+        set_var cf_r Frd[Ftp[cf_i]]
+        set_condexp Ftp[cf_i] == 5
+        do_if Condexp
+          add_var cf_r 14.0
+          mul_var cf_r cf_r
+          set_condexp cf_dx < cf_r
+          do_if Condexp
+            set_var fhai cf_i
+            # gentle contact rescues; at or above the speed limit the ship slams into it
+            set_condexp cf_sp < cf_lim
+            do_if Condexp
+              call_func rescue_flot
+            else
+              call_func hit_flot
+            enddo
+          enddo
+        else
+          add_var cf_r 8.0
+          mul_var cf_r cf_r
+          set_condexp cf_dx < cf_r
+          set_var cf_ok Condexp
+          set_condexp inv == 0
+          add_var cf_ok Condexp
+          set_condexp cf_ok == 2
+          do_if Condexp
+            set_var fhai cf_i
+            call_func hit_flot
+            call_func ship_die
+            set_var cf_i 15
+          enddo
+        enddo
+      enddo
+      add_var cf_i 1
+      set_condexp cf_i < 16
+    endloop
+  enddo
+return
+
+# object fhai is destroyed (shot, or hit by the ship): score, sound, sparks, pop-up
+def_func hit_flot
+  set_var hf_t Ftp[fhai]
+  set_var hf_x Fx[fhai]
+  set_var hf_y Fy[fhai]
+  set_var Ftp[fhai] 0
+  set_var pq_x hf_x
+  set_var pq_y hf_y
+  set_condexp hf_t == 5
+  do_if Condexp
+    # a survivor was shot: points are lost
+    set_var sc_d 0
+    sub_var sc_d shotpen
+    call_func add_score
+    set_var pq_n 10
+    call_func burst
+    call_func jingle_bad
+  else
+    set_var sc_d Fpt[hf_t]
+    call_func add_score
+    set_condexp hf_t == 1
+    do_if Condexp
+      set_var pq_n 10
+      beep 110 700 45
+      beep 90 1130 30
+      beep 180 260 40
+    enddo
+    set_condexp hf_t == 2
+    do_if Condexp
+      set_var pq_n 16
+      beep 220 110 60
+      beep 160 170 45
+      beep 120 70 40
+    enddo
+    set_condexp hf_t == 3
+    do_if Condexp
+      set_var pq_n 12
+      beep 90 1500 30
+      beep 130 990 30
+      beep 170 640 25
+    enddo
+    set_condexp hf_t == 4
+    do_if Condexp
+      set_var pq_n 14
+      beep 60 2400 35
+      beep 110 1800 30
+      beep 200 400 45
+    enddo
+    call_func burst
+  enddo
+  set_var pp_x hf_x
+  set_var pp_y hf_y
+  set_var pp_v sc_d
+  call_func pop_add
+return
+
+# survivor fhai is picked up by the ship (called only when the ship is slower than rescuemax)
+def_func rescue_flot
+  set_var rf_x Fx[fhai]
+  set_var rf_y Fy[fhai]
+  set_var Ftp[fhai] 0
+  add_var saved 1
+  set_var sc_d rescuepts
+  call_func add_score
+  set_var pp_x rf_x
+  set_var pp_y rf_y
+  set_var pp_v sc_d
+  call_func pop_add
+  call_func jingle_ok
+return
+
+# apply the score change sc_d (never below zero); award an extra ship every 8000 points
+def_func add_score
+  add_var score sc_d
+  set_condexp score < 0
+  do_if Condexp
+    set_var score 0
+  enddo
+  set_condexp score >= nextlife
+  do_if Condexp
+    add_var lives 1
+    add_var nextlife 8000
+    beep 400 880 40
+    beep 400 1100 40
+    beep 400 1320 40
+  enddo
+return
+
+# ===========================================================================
+#  floating score pop-ups
+# ===========================================================================
+def_func pop_add
+  set_var pa_i 0
+  set_var pa_f 0
+  set_var pa_k 0
+  set_condexp pa_i < 6
+  loop_while Condexp
+    set_condexp Pol[pa_i] == 0
+    do_if Condexp
+      set_var pa_f pa_i
+      set_var pa_k 1
+      set_var pa_i 6
+    else
+      add_var pa_i 1
+    enddo
+    set_condexp pa_i < 6
+  endloop
+  set_condexp pa_k == 1
+  do_if Condexp
+    set_var Pox[pa_f] pp_x
+    set_var Poy[pa_f] pp_y
+    set_var Pov[pa_f] pp_v
+    set_var Pol[pa_f] 45
+  enddo
+return
+
+def_func upd_pops
+  set_var upp_i 0
+  set_condexp upp_i < 6
+  loop_while Condexp
+    set_condexp Pol[upp_i] > 0
+    do_if Condexp
+      sub_var Pol[upp_i] 1
+      sub_var Poy[upp_i] 0.7
+    enddo
+    add_var upp_i 1
+    set_condexp upp_i < 6
+  endloop
+return
+
+def_func draw_pops
+  set_var dq_i 0
+  set_condexp dq_i < 6
+  loop_while Condexp
+    set_condexp Pol[dq_i] > 0
+    do_if Condexp
+      set_var dq_a Pox[dq_i]
+      sub_var dq_a 16
+      set_condexp dq_a < 76
+      do_if Condexp
+        set_var dq_a 76
+      enddo
+      set_condexp dq_a > 570
+      do_if Condexp
+        set_var dq_a 570
+      enddo
+      set_var dq_b Poy[dq_i]
+      set_condexp dq_b < 4
+      do_if Condexp
+        set_var dq_b 4
+      enddo
+      set_condexp dq_b > 460
+      do_if Condexp
+        set_var dq_b 460
+      enddo
+      set_condexp Pov[dq_i] > 0
+      do_if Condexp
+        preview_draw_colour 120 255 120
+        set_str txs +
+        add_var txs Pov[dq_i]
+      else
+        preview_draw_colour 255 90 90
+        set_var txs Pov[dq_i]
+      enddo
+      preview_draw_cursor dq_a dq_b
+      preview_draw_string 2 txs
+    enddo
+    add_var dq_i 1
+    set_condexp dq_i < 6
+  endloop
+return
+
+# ===========================================================================
+#  short note sequences (the beep command cannot wait, so notes are queued
+#  and played one by one from the game loop)
+# ===========================================================================
+def_func jingle_ok
+  set_var Jf[0] 587
+  set_var Jf[1] 740
+  set_var Jf[2] 880
+  set_var Jf[3] 1175
+  set_var Jd[0] 130
+  set_var Jd[1] 130
+  set_var Jd[2] 130
+  set_var Jd[3] 320
+  set_var Jg[0] 4
+  set_var Jg[1] 4
+  set_var Jg[2] 4
+  set_var Jg[3] 4
+  set_var jg_n 4
+  set_var jg_i 0
+  set_var jg_c 0
+  set_var jg_on 1
+return
+
+def_func jingle_bad
+  set_var Jf[0] 330
+  set_var Jf[1] 262
+  set_var Jf[2] 196
+  set_var Jd[0] 220
+  set_var Jd[1] 220
+  set_var Jd[2] 420
+  set_var Jg[0] 7
+  set_var Jg[1] 7
+  set_var Jg[2] 7
+  set_var jg_n 3
+  set_var jg_i 0
+  set_var jg_c 0
+  set_var jg_on 1
+return
+
+def_func upd_jingle
+  do_if jg_on
+    sub_var jg_c 1
+    set_condexp jg_c <= 0
+    do_if Condexp
+      beep Jd[jg_i] Jf[jg_i] 45
+      set_var jg_c Jg[jg_i]
+      add_var jg_i 1
+      set_condexp jg_i >= jg_n
+      do_if Condexp
+        set_var jg_on 0
+      enddo
+    enddo
+  enddo
+return
+
+# ===========================================================================
+#  game over screen
+# ===========================================================================
+def_func gameover
+  set_condexp score > hiscore
+  set_var newhi Condexp
+  do_if newhi
+    set_var hiscore score
+  enddo
+  beep 1200 220 40
+  beep 1200 165 40
+  beep 1200 110 40
+  preview_draw_clear
+  preview_draw_colour 255 60 60
+  set_str txs GAME OVER
+  preview_draw_cursor 104 110
+  preview_draw_string 6 txs
+  preview_draw_colour 255 255 255
+  set_str txs SCORE
+  add_var txs Space
+  add_var txs score
+  preview_draw_cursor 170 200
+  preview_draw_string 3 txs
+  do_if newhi
+    preview_draw_colour 255 220 0
+    set_str txs NEW HIGH SCORE!
+    preview_draw_cursor 140 250
+    preview_draw_string 3 txs
+  else
+    preview_draw_colour 120 255 120
+    set_str txs HIGH SCORE
+    add_var txs Space
+    add_var txs hiscore
+    preview_draw_cursor 140 250
+    preview_draw_string 3 txs
+  enddo
+  preview_draw_colour 120 255 120
+  set_str txs SURVIVORS RESCUED
+  add_var txs Space
+  add_var txs saved
+  preview_draw_cursor 150 296
+  preview_draw_string 2 txs
+  preview_draw_colour 160 160 160
+  set_str txs PRESS ANY KEY
+  preview_draw_cursor 208 340
+  preview_draw_string 2 txs
+  preview_draw_show
+  gui_update
+  sleep 1.2
+  gui_update
+  set_str keys
+  poll_user OFF OFF keys
+  set_str keys
+  poll_user ON OFF keys
+return
+
+exit
+
+NOTES (free text after exit is ignored by PCS)
+- Fixed 30 fps simulation: change frms (ms per frame) near the top if the game runs too slowly or quickly.
+- If the overlay flickers or leaves traces, change bufmode (4) to 1 or 2.
+- rescuepts / shotpen set the survivor bonus and penalty; rescuemax is the ship speed (pixels per frame) below which contact rescues a survivor; the points for the equipment types are
+  in the Fpt table in init, the hit radii in Frd.
+- If the wreckage sprites appear shifted 10 pixels up and to the left of where their hit zones
+  are, the CGLYPH record is being drawn centred on the cursor: set gloff to 0.
+- Sprites: each picture is 20 rows of 20 letters in load_sprites ('.' transparent); the letter
+  colours are the Pal[] lines in init. Quarter-turn orientations are generated at start-up.

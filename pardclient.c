@@ -39,7 +39,7 @@
 /* distribution of resources (stop one user hogging or blocking the system)   */
 /* if that is desireable.                                                     */
 /*                                                                            */
-/* P. J. Tadrous 08.08.2019 - 06.12.26                                        */
+/* P. J. Tadrous 08.08.2019 - 10.12.26                                        */
 /******************************************************************************/
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -73,7 +73,7 @@
 // --------------------                                                       //
 // gcc -O2 -march=native `pkg-config --cflags gtk4` -Wall -Wno-format-truncation -o pardclient.exe resources.c pardclient.c `pkg-config --libs gtk4` -lws2_32 -lm -lzmq -lpng -ljpeg -lfontconfig -lwinmm
 
-// For compiling on macOS, see the full user manual.                       //
+// For compiling on macOS, see the full user manual.                          //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -345,6 +345,8 @@ int Interrupt_script_request = 0; // Lets the script file reading routines know 
 gulong chk_toggle_handler_id = 0; // To record the stop script toggle hander ID
                                   // so we can uncheck it at will without
                                   // triggering the callback.
+
+uint8_t program_abort_in_progress = 0;
 
 int gui_up = 0;           // Lets functions know if the GUI is up or destroyed (at shut down) so they don't inadvertently try to modify widgets after the GUI goes down.
 int run = 1;              // Program interrupt variable used in conjunction with Ctrl+c interrupt handler
@@ -1498,7 +1500,11 @@ typedef enum {
     OP_GET_TRACKER,
     OP_MATCH_TRACKER,
     OP_TRACK,
-    OP_CLI_PATH,
+    OP_CLI_PATH,   // If you ever add any OP_ codes beyond this one, be sure to
+                   // edit the line in lib_read_row that checks for the last
+                   // op code to check to the 'new' last op code. Currently it
+                   // reads:
+                   // if (op_val < (int32_t)OP_UNKNOWN || op_val > (int32_t)OP_CLI_PATH) return 1;
 } Opcode;
 
 typedef enum {
@@ -10077,6 +10083,7 @@ void tidy_up(void)
     show_message("\nTidying up.", "", MT_INFO, 0);
 
     script_interrupted = 1;
+    program_abort_in_progress = 1;
     g_usleep(100000); // Allow 100 ms for any running PCS script thread to abort cleanly
 
     if(logged_in){
@@ -10860,6 +10867,8 @@ void show_popup(const char *msg,const char *title)
 // and queues dialogues safely without corrupting window handles.
 {
  GtkAlertDialog *dlg_info;
+
+ if(program_abort_in_progress) return; // No pop-ups at this stage.
  
  // Create an isolated sub-event main loop engine instance natively
  GMainLoop *loop = g_main_loop_new(NULL, FALSE);
@@ -14042,8 +14051,8 @@ int is_not_float(const char *instr, double *out_val)
 // Highly optimized float parser supporting MSVC #IND and #INF codes.
 // out_val is not altered unless there is success (return condition 0)
 // Returns: 
-// 0 = Valid decimal float (stored in out_val)
-// 1 = NOT a valid number format
+// 0 = Valid float (stored in out_val)
+// 1 = NOT a valid finite number (includes "inf", "nan" and underflow to zero)
 // 2 = #IND
 // 3 = #INF
 // 4 = Number too large for a double (Overflow)
@@ -14068,8 +14077,12 @@ int is_not_float(const char *instr, double *out_val)
 
     // 4. If endptr moved past instr, strtod found a valid number formatting baseline
     if (endptr != instr) {
-        // Catch numbers that are too large for a double (Overflow)
-        if (errno == ERANGE) return 4;
+        // Catch numbers that are too large (Overflow) or too small (Underflow)
+        if (errno == ERANGE) {
+            if (fabs(val) > 1.0) return 4;    // overflow
+            if (val == 0.0) return 1;         // underflowed to zero
+        }
+        if (!isfinite(val)) return 1;         // "inf", "nan"
         
         *out_val = val;
         return 0; // Perfectly valid standard float format confirmed!
@@ -31244,8 +31257,8 @@ static int lib_read_row(FILE *fp, TokenizedLine *tline)
  // (compile_pcs_to_memory refuses a line of more than MAX_ARGC words).
  if (argc_in_file < 1 || argc_in_file > MAX_ARGC) return 1;
  // The op code must be one this client knows.  OP_UNKNOWN is the first
- // enumerator and OP_MAKE_LIB the last.
- if (op_val < (int32_t)OP_UNKNOWN || op_val > (int32_t)OP_MAKE_LIB) return 1;
+ // enumerator and OP_CLI_PATH the last.
+ if (op_val < (int32_t)OP_UNKNOWN || op_val > (int32_t)OP_CLI_PATH) return 1;
  tline->op = (Opcode)op_val;
 
  // raw_path (only present for commands that take a file path)
@@ -36846,6 +36859,7 @@ int script_run(PCS_Program *prog, unsigned int *linenum, char *errmsg, void (*sr
  line[0] = '\0'; // Only used for logging in verbose mode.
 
  script_interrupted = 0;
+ program_abort_in_progress = 0;
 
  clear_script_buffer();
 
@@ -47401,6 +47415,7 @@ static void on_choice_response (GObject *source_object, GAsyncResult *res, gpoin
       break; // Already listenting so just break
       case CHOICE_QUIT_PROGRAM:
        // Signal any running PCS script and UI callbacks to stop immediately
+       program_abort_in_progress = 1;
        script_interrupted = 1;
        g_usleep(100000); // Allow 100 ms for any running PCS script thread to abort cleanly
        // Need this to log out before gui goes down.
@@ -49720,6 +49735,28 @@ void load_embedded_graphics_font(GtkWidget *target_widget);
 void load_embedded_graphics_font(void);
 #endif
 
+static gboolean on_file_drop(GtkDropTarget *target, const GValue *value, double x, double y, gpointer user_data) {
+    GtkEditable *editable = GTK_EDITABLE(user_data);
+
+    if (G_VALUE_HOLDS(value, GDK_TYPE_FILE_LIST)) {
+        GdkFileList *file_list = g_value_get_boxed(value);
+        GSList *files = gdk_file_list_get_files(file_list);
+
+        if (files != NULL) {
+            GFile *first_file = G_FILE(files->data);
+            char *path = g_file_get_path(first_file);
+
+            if (path != NULL) {
+                gtk_editable_set_text(editable, path);
+                g_free(path);
+            }
+            g_slist_free(files);
+            return TRUE; // Accept the drop
+        }
+    }
+    return FALSE;
+}
+
 static void main_gui_activate(GtkApplication* app, gpointer user_data)
 // Callback function for the new (GTK4) application "activate" signal
 // This is where the code to create the GUI is located.
@@ -49923,7 +49960,7 @@ static void main_gui_activate(GtkApplication* app, gpointer user_data)
 
 
      // Create main window and connect its callback functions:   
-     add_win(&Win_main,app,"TadPath Pardus Client for Microscopy",WINWD, 900,TRUE,FALSE); 
+     add_win(&Win_main,app,"TadPath Pardus Client for Microscopy",WINWD, 1000,TRUE,FALSE); 
  
 
 #if defined(_WIN32) || IS_WINDOWS_NATIVE
@@ -50322,6 +50359,10 @@ static void main_gui_activate(GtkApplication* app, gpointer user_data)
 
      add_entrybox(&entry_script_poll, &ebuff_script_poll, GTK_INPUT_PURPOSE_FREE_FORM, "", "", 16);
      g_signal_connect(entry_script_poll, "activate", G_CALLBACK(entry_script_poll_activate), entry_script_poll);
+     GtkDropTarget *drop_target = gtk_drop_target_new(GDK_TYPE_FILE_LIST, GDK_ACTION_COPY);
+     gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(drop_target), GTK_PHASE_CAPTURE);
+     g_signal_connect(drop_target, "drop", G_CALLBACK(on_file_drop), entry_script_poll);
+     gtk_widget_add_controller(entry_script_poll, GTK_EVENT_CONTROLLER(drop_target));
 
      add_button(&Btn_script_interrupt, "Interrupt", GTK_ALIGN_START);
      g_signal_connect(Btn_script_interrupt, "clicked", G_CALLBACK(btn_script_interrupt_click), Btn_script_interrupt);

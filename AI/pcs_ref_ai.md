@@ -2,7 +2,7 @@ The PCS Programming Language
 
 by Dr. Paul J. Tadrous
 
-27.02.2020 - 04.12.2026
+27.02.2020 - 20.12.2026
 
 # Introduction
 
@@ -1586,7 +1586,7 @@ This reads the value of the <info_ID> struct member of the actuator defined by <
 #define INFO_UNIT_TYPE 46 // Server only  // LG        // Read only
 #define INFO_PIN_MS1   47                 // LG
 #define INFO_PIN_MS2   48                 // LG
-#define INFO_PIN_MS3   49                 // LG
+#define INFO_PIN_MS3   54                 // LG
 #define INFO_SD_TYPE   53                 // LG
 // These are the values for a Binary actuator:
 #define INFO_BIN_STATE 1  // Ardu only    // Ask Ardu
@@ -3037,7 +3037,7 @@ This allows you to add a list of white-space separated words to the end of a use
 
 **Note**: Each [str] argument will be treated as a string constant and not a variable (of any data type). If a variable name is included in these arguments it will be treated just as a string and will not be evaluated (so the variable's name will be concatenated 'as is'). If you want to add the value contained in some variable to the end of a string then use the add_var command instead (which see).
 
-**Note**: The interpreter has a limit on the maximum size of any argument. This is set by the MAX_ARGLEN value in the interpreter source code which, at the time of writing is 64 bytes. It is important to note that bytes do not necessarily equate to characters. While standard ASCII characters are 1 byte each, UTF-8 Unicode characters (such as box-drawing symbols or emojis) typically consume 3 or 4 bytes each. For example, the ═ symbol uses 3 bytes; therefore, a single argument can contain a maximum of 21 of these characters before exceeding the 64-byte limit.
+**Note**: The interpreter has a limit on the maximum size of any argument. This is set by the MAX_ARGLEN value in the interpreter source code which, at the time of writing is 64 printable bytes. It is important to note that bytes do not necessarily equate to characters. While standard ASCII characters are 1 byte each, UTF-8 Unicode characters (such as box-drawing symbols or emojis) typically consume 3 or 4 bytes each. For example, the ═ symbol uses 3 bytes; therefore, a single argument can contain a maximum of 21 of these characters before exceeding the 64-byte limit.
 
 **Caution**: Do not exceed MAX_ARGLEN bytes per argument. If a string exceeds this limit, the interpreter will truncate it at the byte level. This may result in **malformed UTF-8 sequences** for Unicode characters, likely causing the string to fail to render. For ASCII text, the string will simply be truncated.
 
@@ -4430,9 +4430,7 @@ This is the array version of math_var (which see for more detail). Array indices
 
 <math_func> a varval of type string that evaluates to one of the values described in the section for math_var - so see that section for a detailed description.
 
-**Note**: Unlike the single value version of this function, the modifier (if present) must be a user-defined array and not a constant.
-
-**Note**: The operation will take place from the indexed receptor array member to the end of the receptor array if no modifier is used. If a modifier is required then the number of elements from the index of the receptor to the end of the receptor will be compared to the number of elements from the index of the modifier to the end of the modifier. If either one of those numbers is smaller than the other then the smaller number of elements will dictate the range over which the operation will be performed and the operation will start at the index of each array and continue for that many elements. Any elements not in the operated range will be unchanged.
+**Note**: The operation will take place from the indexed receptor array member to the end of the receptor array if no modifier is used. If a modifier is required then the number of elements from the index of the receptor to the end of the receptor will be compared to the number of elements from the index of the modifier to the end of the modifier. If either one of those numbers is smaller than the other then the smaller number of elements will dictate the range over which the operation will be performed and the operation will start at the index of each array and continue for that many elements. Any elements not in the operated range will be unchanged. A scalar modifier is applied to every element from the receptor’s index to its end.
 
 **Note**: If a mathematical function requires a modifier then the modifier argument must be supplied. Otherwise it may be supplied as an option without generating errors - it will just be silently ignored.
 
@@ -4727,7 +4725,7 @@ This is one of the preview overlay graphics commands. This executes a batch of d
 2. After this will follow one or more parameter values as specified by the initial 'type of command' value
 3. This pattern can be repeated indefinitely till the array is properly terminated with the GSI_TYPE_END termination code value (see below).
 
-**Note**: This command does respect the index you provide in your integer array argument. So if you provide an array as mydrawing[idx], the mydrawing array will always be read from index 0 regardless of the values of idx.
+**Note**: This command does not respect the index you provide in your integer array argument. So if you provide an array as mydrawing[idx], the mydrawing array will always be read from index 0 regardless of the values of idx.
 
 **Note**: The permitted 'Type of command' constants are those shown in the table below. In your PCS code you may use either the raw numerical value or the #defined constant if you have a header file included that includes those constants such as stdpard.pch:
 
@@ -5847,7 +5845,7 @@ This allows you to set a user-defined variable of string type to a string of up 
 
 **Note**: Each [str] argument will be treated as a string constant and not a variable (of any data type). If a variable name is included in these arguments it will be treated just as a string and will not be evaluated (so the variable's name will be concatenated 'as is'). If you want to add the value contained in some variable to the end of a string then use the add_var command instead (which see).
 
-**Note**: The interpreter has a limit on the maximum size of any argument. This is set by the MAX_ARGLEN value in the interpreter source code which, at the time of writing is 64 bytes. It is important to note that bytes do not necessarily equate to characters. While standard ASCII characters are 1 byte each, UTF-8 Unicode characters (such as box-drawing symbols or emojis) typically consume 3 or 4 bytes each. For example, the ═ symbol uses 3 bytes; therefore, a single argument can contain a maximum of 21 of these characters before exceeding the 64-byte limit.
+**Note**: The interpreter has a limit on the maximum size of any argument. This is set by the MAX_ARGLEN value in the interpreter source code which, at the time of writing is 64 printable bytes. It is important to note that bytes do not necessarily equate to characters. While standard ASCII characters are 1 byte each, UTF-8 Unicode characters (such as box-drawing symbols or emojis) typically consume 3 or 4 bytes each. For example, the ═ symbol uses 3 bytes; therefore, a single argument can contain a maximum of 21 of these characters before exceeding the 64-byte limit.
 
 **Caution**: Do not exceed MAX_ARGLEN bytes per argument. If a string exceeds this limit, the interpreter will truncate it at the byte level. This may result in **malformed UTF-8 sequences** for Unicode characters, likely causing the string to fail to render. For ASCII text, the string will simply be truncated.
 

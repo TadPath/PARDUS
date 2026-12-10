@@ -1,0 +1,2704 @@
+Pardus pcs 1
+
+################################################################################
+# SPDX-License-Identifier: CC0-1.0
+# Author: Dr P. J. Tadrous (Pardus Project)
+# License: CC0 1.0 Universal (Public Domain Dedication)
+# To the extent possible under law, the author(s) have waived all copyright and
+# related or neighbouring rights to this file.
+# Deed: https://creativecommons.org/publicdomain/zero/1.0/
+# Provided "AS IS", without warranty of any kind.
+################################################################################
+
+################################################################################
+# This PCS source was vibe coded using Claude Sonnet 5.5 medium free tier AI.  #
+# I came up with the cat / kibble / puppy / kennel theme and original colour   #
+# scheme but AI 'created' the main artwork of the sprites with some prompting  #
+# mods from me. AI also generated the maze algorithm, again with general       #
+# guidance from me to keep it original. AI wrote all the source code.          #
+# This game was written as a teaching exercise to teach coders how to use the  #
+# PCS programming language and to demonstrate how 'AI-friendly' PCS is.        #
+#                                                              PJT 08.12.2026  #
+################################################################################
+
+# ===========================================================================
+#  KIBBLE-CAT  -  an original maze game for PCS (PARDUS Command Script)
+#  A hungry cat gobbles every kibble in the maze while keeping away from the
+#  puppies. Catnip makes the puppies scared, and a scared puppy can be chased.
+#  Artwork, maze, names and sounds are original to this PCS demonstration.
+#  (Variant: the up-moving cat is the down sprite turned upside down, ears at the back.
+#   The capture animation still uses the original four-frame spin.)
+#  PUPPIES (hunting)  Cream heads straight for the cat. Brown follows an old
+#         scent (where the cat was 2-4 s ago) until close. Grey leads the cat by
+#         half its own distance from it. Pink guards the uneaten catnip.
+#  An independent educational example: not affiliated with or endorsed by the
+#  publisher of any commercial game.
+#  Graphics : 640x480 VGA overlay (preview_draw_*). The maze walls are baked
+#             once into the preview image; kibbles and sprites are 8x8
+#             programmable characters (preview_draw_pcg) drawn at 2x scale.
+#  Sound    : non-blocking polyphonic beep command.
+#  Input    : poll_user (type the keys in the PARDUS input box).
+#
+#  MAZES  Three original maze layouts are built in (1 Kennel Spiral, 2 Corner
+#         Spirals, 3 Four Spirals). A game starts with a random one and the maze
+#         changes at every level (2 -> 3 -> 1 -> 2 ...). See i_maze below.
+#         Corridors are always one kibble wide. Pairs of tunnels cross the
+#         maze diagonally (leave at one corner, appear at the opposite one).
+#
+#  KEYS   W or 6  up        S or v  down      A or ,  left      D or .  right
+#         P pause           Q quit game
+#  (< > ^ v, as sent by the GUI "Divert to script" buttons, also work)
+# ===========================================================================
+
+# ---------- tunable settings ------------------------------------------------
+def_var int i_frms 20          # target milliseconds per frame (50 fps)
+def_var int i_bufmode 4        # preview_draw_buffer mode used during play
+def_var int i_pcglsb 0         # 0 = bit7 is the LEFT pixel of a PCG row (as PCS does), 1 = bit0 is left (set 1 if sprites look mirrored)
+def_var int i_siren 1          # 1 = quiet background tick, 0 = off
+def_var int i_startlives 3
+def_var int i_maze 0          # first maze of a game: 0 = random, or 1, 2, 3 (it then rotates 1>2>3>1 each level)
+def_var int i_chk 1           # loop counter for the one-character strings (cat_char needs a code of 1 or more)
+def_var int i_cc 32
+def_var int i_cn 32
+
+def_array int Maze 756 0
+def_array int Deco 756 0        # 1 = tile belongs to the drawn kennel (no wall outline)
+def_array int TunF 28 0         # 1 = this maze row has a tunnel
+def_array int WrL 28 0          # leaving by the left edge on row r: come out on the right edge at row WrL[r]
+def_array int WrR 28 0          # leaving by the right edge on row r: come out on the left edge at row WrR[r]
+def_array int TunL 4 0
+def_array int TunR 4 0
+def_array string MapRow 28 x
+def_array string RowS 28 x
+def_array string RowN 28 x
+def_array string Chr 32 x
+def_array int Dx 4 0
+def_array int Dy 4 0
+def_array int Pcg 8 0
+def_array int Gx 4 0
+def_array int Gy 4 0
+def_array int Gd 4 0
+def_array int Gm 4 0
+def_array int Gt 4 0
+def_array int Grev 4 0
+def_array int Gcr 4 0
+def_array int Gcg 4 0
+def_array int Gcb 4 0
+def_array int Scx 4 0
+def_array int Scy 4 0
+def_array int Rel 4 0
+def_array int Lg 4 0
+def_array int Sched 8 0
+def_array int Notes 12 0
+def_array int Ex1 4 0
+def_array int Ey1 4 0
+def_array int Ex2 4 0
+def_array int Ey2 4 0
+def_array int NipX 4 0          # catnip tiles of the current maze
+def_array int NipY 4 0
+def_array int Ate 4 0           # 1 = caught during this catnip, so it comes out unscared
+def_var int i_nn 0
+def_var int i_np 0
+def_var int i_nt 0
+def_var int i_scx 13            # newest scent mark (tile)
+def_var int i_scy 17
+def_var int i_osx 13            # older scent mark, the one Brown follows
+def_var int i_osy 17
+def_var float f_r 0.0
+def_var float f_rr 0.0
+def_var float f_slp 0.0
+def_var int i_al 0
+def_var int i_ax 0
+def_var int i_ay 0
+def_var int i_bc 0
+def_var int i_bd 0
+def_var int i_best 0
+def_var int i_csx 208
+def_var int i_csy 160
+def_var int i_fsx 208
+def_var int i_fsy 128
+def_var int i_mz 1
+def_var int i_mstart 1
+def_var int i_hw 0
+def_var int i_ry 0
+def_var int i_mx 0
+def_var int i_my 0
+def_var int i_ntl 0
+def_var int i_ntr 0
+def_var int i_bw 0
+def_var int i_bi 0
+def_var int i_bj 0
+def_var int i_bk 0
+def_var int i_bm 0
+def_var int i_dk 0
+def_var int i_te 0
+def_var int i_fth1 70
+def_var int i_fth2 170
+def_var int i_rw 0
+def_var int i_wp 0
+def_var int i_body 0
+def_var int i_br 0
+def_var int i_bx 0
+def_var int i_by 0
+def_var int i_c1 0
+def_var int i_cdx 0
+def_var int i_cdy 0
+def_var int i_ch 0
+def_var int i_ci 0
+def_var int i_cm 0
+def_var int i_d 0
+def_var int i_dr 0
+def_var int i_dtm 0
+def_var int i_dx2 0
+def_var int i_dy 0
+def_var int i_dy2 0
+def_var int i_eaten 0
+def_var int i_ec 0
+def_var int i_enter 0
+def_var int i_ex 0
+def_var int i_ey 0
+def_var int i_fi 0
+def_var int i_fl 0
+def_var int i_fq 440
+def_var int i_fq2 440
+def_var int i_fr 0
+def_var int i_freeze 0
+def_var int i_fright 0
+def_var int i_fruit 0
+def_var int i_gc 0
+def_var int i_gcomb 0
+def_var int i_gi 0
+def_var int i_gm 0
+def_var int i_gmode 0
+def_var int i_go 0
+def_var int i_go2 0
+def_var int i_gxt 0
+def_var int i_gxx 0
+def_var int i_hiscore 0
+def_var int i_hs 0
+def_var int i_k 0
+def_var int i_kcode 0
+def_var int i_kd 0
+def_var int i_klen 0
+def_var int i_kp 0
+def_var int i_lc 0
+def_var int i_level 0
+def_var int i_lgl 0
+def_var int i_li 0
+def_var int i_lives 0
+def_var int i_lr 0
+def_var int i_m 0
+def_var int i_mi 0
+def_var int i_nb 0
+def_var int i_newhi 0
+def_var int i_nextlife 0
+def_var int i_nf 440
+def_var int i_nleg 0
+def_var int i_nli 0
+def_var int i_ok 0
+def_var int i_opp 0
+def_var int i_ox 0
+def_var int i_oy 0
+def_var int i_paused 0
+def_var int i_pb 0
+def_var int i_pblink 0
+def_var int i_pc 0
+def_var int i_pcode 0
+def_var int i_pd 0
+def_var int i_pel 0
+def_var int i_pk 0
+def_var int i_playing 0
+def_var int i_pm 0
+def_var int i_pr 0
+def_var int i_pspd 0
+def_var int i_pt 0
+def_var int i_pts 0
+def_var int i_ptx 0
+def_var int i_pty 0
+def_var int i_pv 0
+def_var int i_pw 0
+def_var int i_pw1 0
+def_var int i_pw2 0
+def_var int i_px 0
+def_var int i_py 0
+def_var int i_qd 0
+def_var int i_qt 0
+def_var int i_quitflag 0
+def_var int i_qx 0
+def_var int i_qy 0
+def_var int i_rm 0
+def_var int i_rn 0
+def_var int i_rt 0
+def_var int i_s0 0
+def_var int i_score 0
+def_var int i_sidx 0
+def_var int i_state 0
+def_var int i_stimer 0
+def_var int i_stt 0
+def_var int i_sx 0
+def_var int i_sy 0
+def_var int i_t 0
+def_var int i_t0 0
+def_var int i_ta 0
+def_var int i_tb 0
+def_var int i_tc 0
+def_var int i_tgx 0
+def_var int i_tgy 0
+def_var int i_ti 0
+def_var int i_tu 0
+def_var int i_tv 0
+def_var int i_tx 0
+def_var int i_ty 0
+def_var int i_u 0
+def_var int i_vis 0
+def_var int i_wc 0
+def_var int i_wd 0
+def_var int i_wk 0
+def_var int i_wr 0
+def_var int i_x0 0
+def_var int i_y0 0
+def_var string s_bgfile x
+def_var string s_keys x
+def_var string s_kl 0
+def_var string s_mrow x
+def_var string s_rdy x
+def_var string s_t x
+
+# ===========================================================================
+def_func main
+  call_func init
+  set_var i_go 1
+  loop_while i_go
+    call_func splash
+    do_if i_go
+      call_func new_game
+      call_func play
+      do_if i_quitflag
+        set_var i_quitflag 0
+      else
+        call_func gameover
+      enddo
+    enddo
+  endloop
+  preview_draw_clear
+  preview_draw_show
+  gui_update
+return
+
+# ===========================================================================
+#  one-time setup
+# ===========================================================================
+def_func init
+  gui_update_period 0
+  set_var i_ox 8
+  set_var i_oy 16
+  preview_draw_lwidth 1
+  preview_draw_desttype 0
+  preview_draw_blend 0
+  # directions: 0 right, 1 down, 2 left, 3 up
+  set_var Dx[0] 1
+  set_var Dy[0] 0
+  set_var Dx[1] 0
+  set_var Dy[1] 1
+  set_var Dx[2] -1
+  set_var Dy[2] 0
+  set_var Dx[3] 0
+  set_var Dy[3] -1
+  # wall outline offsets, indexed by the direction of the open neighbour
+  set_var Ex1[0] 15
+  set_var Ey1[0] 0
+  set_var Ex2[0] 15
+  set_var Ey2[0] 15
+  set_var Ex1[1] 0
+  set_var Ey1[1] 15
+  set_var Ex2[1] 15
+  set_var Ey2[1] 15
+  set_var Ex1[2] 0
+  set_var Ey1[2] 0
+  set_var Ex2[2] 0
+  set_var Ey2[2] 15
+  set_var Ex1[3] 0
+  set_var Ey1[3] 0
+  set_var Ex2[3] 15
+  set_var Ey2[3] 0
+  # pup colours: pups 0 to 3
+  set_var Gcr[0] 255
+  set_var Gcg[0] 230
+  set_var Gcb[0] 170
+  set_var Gcr[1] 210
+  set_var Gcg[1] 120
+  set_var Gcb[1] 60
+  set_var Gcr[2] 190
+  set_var Gcg[2] 190
+  set_var Gcb[2] 215
+  set_var Gcr[3] 255
+  set_var Gcg[3] 160
+  set_var Gcb[3] 150
+  # scatter corner targets (tile coordinates, may be off the maze)
+  set_var Scx[0] 24
+  set_var Scy[0] -2
+  set_var Scx[1] 2
+  set_var Scy[1] -2
+  set_var Scx[2] 26
+  set_var Scy[2] 30
+  set_var Scx[3] 0
+  set_var Scy[3] 30
+  # frames before each pup leaves the kennel (level 1)
+  set_var Rel[0] 0
+  set_var Rel[1] 150
+  set_var Rel[2] 300
+  set_var Rel[3] 450
+  # scatter / chase schedule in frames (0 = chase forever)
+  set_var Sched[0] 300
+  set_var Sched[1] 900
+  set_var Sched[2] 250
+  set_var Sched[3] 1100
+  set_var Sched[4] 200
+  set_var Sched[5] 1300
+  set_var Sched[6] 150
+  set_var Sched[7] 0
+  # start-up fanfare notes
+  set_var Notes[0] 392
+  set_var Notes[1] 494
+  set_var Notes[2] 587
+  set_var Notes[3] 784
+  set_var Notes[4] 659
+  set_var Notes[5] 587
+  set_var Notes[6] 494
+  set_var Notes[7] 659
+  set_var Notes[8] 784
+  set_var Notes[9] 988
+  set_var Notes[10] 784
+  set_var Notes[11] 587
+  # one-character strings used to draw PCG characters
+  set_var i_chk 1
+  set_condexp i_chk < 32
+  loop_while Condexp
+    set_str Chr[i_chk]
+    cat_char Chr[i_chk] i_chk
+    add_var i_chk 1
+    set_condexp i_chk < 32
+  endloop
+  preview_draw_buffer 1
+  call_func def_pcgs
+  preview_draw_buffer i_bufmode
+return
+
+# build the map text of maze i_mz (1..3)
+#   map characters: X wall   . kibble   o catnip   _ empty floor
+#                   K kennel (drawn specially)   - kennel door
+def_func init_map
+  set_condexp i_mz == 1
+  call_func init_map_1 if Condexp
+  set_condexp i_mz == 2
+  call_func init_map_2 if Condexp
+  set_condexp i_mz == 3
+  call_func init_map_3 if Condexp
+return
+
+def_func init_map_1
+  # maze 1: Kennel Spiral
+  set_str MapRow[0] XXXXXXXXXXXXXXXXXXXXXXXXXXX
+  set_str MapRow[1] XXXXXXXXXXXXXXXXXXXXXXXXXXX
+  set_str MapRow[2] _........................._
+  set_str MapRow[3] XX.XXX.XXXXX.XXXXXXX.XXXXXX
+  set_str MapRow[4] XX.Xo...................oXX
+  set_str MapRow[5] XX.X.XXXXXXXXX.XXXXXXXXX.XX
+  set_str MapRow[6] XX.X.X.................X.XX
+  set_str MapRow[7] XX.X.X.XX.XXXXXXXXXXXX...XX
+  set_str MapRow[8] XX...X.X....._.......X.X.XX
+  set_str MapRow[9] XX.X.X.X.XX.XXXXXXXX.X.X.XX
+  set_str MapRow[10] XX.X.X......._.....X.X.X.XX
+  set_str MapRow[11] XX.X.X.X.XKKKKKKKX...X.X.XX
+  set_str MapRow[12] XX.X...X.XKKKKKKKX.X...X.XX
+  set_str MapRow[13] XX.X.X.X.XKKKKKKKX.X.X.X.XX
+  set_str MapRow[14] XX.X.X.X.XKKKKKKKX.X.X.X.XX
+  set_str MapRow[15] XX.X...X.XKKKKKKKX.X...X.XX
+  set_str MapRow[16] XX.X.X...XKKK-KKKX.X.X.X.XX
+  set_str MapRow[17] XX.X.X.X....._.......X.X.XX
+  set_str MapRow[18] XX.X.X.XXXXXXXX.XX.X.X.X.XX
+  set_str MapRow[19] XX.X.X.............X.X...XX
+  set_str MapRow[20] XX...XXXXXXXXXXXX.XX.X.X.XX
+  set_str MapRow[21] XX.X.................X.X.XX
+  set_str MapRow[22] XX.XXXXXXXXX.XXXXXXXXX.X.XX
+  set_str MapRow[23] XXo...................oX.XX
+  set_str MapRow[24] XXXXXX.XXXXXXX.XXXXX.XXX.XX
+  set_str MapRow[25] _........................._
+  set_str MapRow[26] XXXXXXXXXXXXXXXXXXXXXXXXXXX
+  set_str MapRow[27] XXXXXXXXXXXXXXXXXXXXXXXXXXX
+  # cat start, bonus fish, and the two maze rows that hold catnip (pixels)
+  set_var i_csx 208
+  set_var i_csy 160
+  set_var i_fsx 208
+  set_var i_fsy 128
+  set_var i_pw1 4
+  set_var i_pw2 23
+return
+
+def_func init_map_2
+  # maze 2: Corner Spirals
+  set_str MapRow[0] XXXXXXXXXXXXXXXXXXXXXXXXXXX
+  set_str MapRow[1] _.........X...............X
+  set_str MapRow[2] XXXXXXXXX.X.XXXXXXXXXXXXX.X
+  set_str MapRow[3] X.......X.X.............X.X
+  set_str MapRow[4] X.XXXXX.X.X.XXXXXXXXXXX.X.X
+  set_str MapRow[5] X.XoXXX.X.X..........oX.X.X
+  set_str MapRow[6] X.X.....X...XXXXXXXXX.X.X.X
+  set_str MapRow[7] X.XXXXXXX.X.........X.X.X.X
+  set_str MapRow[8] X.........X.XXXXXXX.......X
+  set_str MapRow[9] X.XXXXXXX.X.XXXXXXXXXXXXX.X
+  set_str MapRow[10] X.XXXXXXX...._....XXXXXXX.X
+  set_str MapRow[11] X.XXXXXXX.KKKKKKK.XXXXXXX.X
+  set_str MapRow[12] X.XXXXXXX.KKKKKKK.XXXXXXX.X
+  set_str MapRow[13] X.........KKKKKKK.XXXXXXX.X
+  set_str MapRow[14] X.XXXXXXX_KKKKKKK.........X
+  set_str MapRow[15] X.XXXXXXX.KKKKKKK.XXXXXXX.X
+  set_str MapRow[16] X.XXXXXXX.KKK-KKK.XXXXXXX.X
+  set_str MapRow[17] X.XXXXXXX...._....XXXXXXX.X
+  set_str MapRow[18] X.XXXXXXXXXXXXX.X.XXXXXXX.X
+  set_str MapRow[19] X.......XXXXXXX.X.........X
+  set_str MapRow[20] X.X.X.X.........X.XXXXXXX.X
+  set_str MapRow[21] X.X.X.XXXXXXXXX...X.....X.X
+  set_str MapRow[22] X.X.Xo..........X.X.XXXoX.X
+  set_str MapRow[23] X.X.XXXXXXXXXXX.X.X.XXXXX.X
+  set_str MapRow[24] X.X.............X.X.......X
+  set_str MapRow[25] X.XXXXXXXXXXXXX.X.XXXXXXXXX
+  set_str MapRow[26] X...............X........._
+  set_str MapRow[27] XXXXXXXXXXXXXXXXXXXXXXXXXXX
+  # cat start, bonus fish, and the two maze rows that hold catnip (pixels)
+  set_var i_csx 208
+  set_var i_csy 160
+  set_var i_fsx 144
+  set_var i_fsy 224
+  set_var i_pw1 5
+  set_var i_pw2 22
+return
+
+def_func init_map_3
+  # maze 3: Four Spirals
+  set_str MapRow[0] XXXXXXXXXXXXXXXXXXXXXXXXXXX
+  set_str MapRow[1] _.........XXXXXXX........._
+  set_str MapRow[2] XXXXXXXXX.XXXXXXX.XXXXXXXXX
+  set_str MapRow[3] X.......X.........X.......X
+  set_str MapRow[4] X.XXXXX.X.XXX.XXX.X.XXXXX.X
+  set_str MapRow[5] X.XoXXX.X.XXX.XXX.X.XXXoX.X
+  set_str MapRow[6] X.X.....X.XXX.XXX.X.....X.X
+  set_str MapRow[7] X.XXXXXXX.XXX.XXX.XXXXXXX.X
+  set_str MapRow[8] X.........XXX.XXX.........X
+  set_str MapRow[9] X.XXXXXXX.XXX.XXX.XXXXXXX.X
+  set_str MapRow[10] X.XXXXXXX...._....XXXXXXX.X
+  set_str MapRow[11] X.XXXXXXX.KKKKKKK.XXXXXXX.X
+  set_str MapRow[12] X.XXXXXXX.KKKKKKK.XXXXXXX.X
+  set_str MapRow[13] X.........KKKKKKK.XXXXXXX.X
+  set_str MapRow[14] X.XXXXXXX_KKKKKKK.........X
+  set_str MapRow[15] X.XXXXXXX.KKKKKKK.XXXXXXX.X
+  set_str MapRow[16] X.XXXXXXX.KKK-KKK.XXXXXXX.X
+  set_str MapRow[17] X.XXXXXXX...._....XXXXXXX.X
+  set_str MapRow[18] X.XXXXXXX.XXX.XXX.XXXXXXX.X
+  set_str MapRow[19] X.........XXX.XXX.........X
+  set_str MapRow[20] X.XXXXXXX.XXX.XXX.XXXXXXX.X
+  set_str MapRow[21] X.X.....X.XXX.XXX.X.....X.X
+  set_str MapRow[22] X.XoXXX.X.XXX.XXX.X.XXXoX.X
+  set_str MapRow[23] X.XXXXX.X.XXX.XXX.X.XXXXX.X
+  set_str MapRow[24] X.......X.........X.......X
+  set_str MapRow[25] XXXXXXXXX.XXXXXXX.XXXXXXXXX
+  set_str MapRow[26] _.........XXXXXXX........._
+  set_str MapRow[27] XXXXXXXXXXXXXXXXXXXXXXXXXXX
+  # cat start, bonus fish, and the two maze rows that hold catnip (pixels)
+  set_var i_csx 208
+  set_var i_csy 160
+  set_var i_fsx 144
+  set_var i_fsy 224
+  set_var i_pw1 5
+  set_var i_pw2 22
+return
+
+# programmable characters (art is written leftmost pixel first)
+def_func def_pcgs
+  # kibble
+  set_var Pcg[0] 0
+  set_var Pcg[1] 0
+  set_var Pcg[2] 0
+  set_var Pcg[3] 56
+  set_var Pcg[4] 56
+  set_var Pcg[5] 0
+  set_var Pcg[6] 0
+  set_var Pcg[7] 0
+  set_var i_pcode 1
+  call_func pcg_put
+  # nip (leaf leaning right, stem to the right) and its mirror image (code 22)
+  set_var Pcg[0] 12
+  set_var Pcg[1] 30
+  set_var Pcg[2] 126
+  set_var Pcg[3] 60
+  set_var Pcg[4] 24
+  set_var Pcg[5] 8
+  set_var Pcg[6] 24
+  set_var Pcg[7] 0
+  set_var i_pcode 2
+  call_func pcg_put
+  set_var Pcg[0] 48
+  set_var Pcg[1] 120
+  set_var Pcg[2] 126
+  set_var Pcg[3] 60
+  set_var Pcg[4] 24
+  set_var Pcg[5] 16
+  set_var Pcg[6] 24
+  set_var Pcg[7] 0
+  set_var i_pcode 22
+  call_func pcg_put
+  # mouth (a short horizontal line, code 23)
+  set_var Pcg[0] 0
+  set_var Pcg[1] 0
+  set_var Pcg[2] 0
+  set_var Pcg[3] 0
+  set_var Pcg[4] 60
+  set_var Pcg[5] 0
+  set_var Pcg[6] 0
+  set_var Pcg[7] 0
+  set_var i_pcode 23
+  call_func pcg_put
+  # tongue hanging from the left of the mouth (code 24)
+  set_var Pcg[0] 0
+  set_var Pcg[1] 0
+  set_var Pcg[2] 0
+  set_var Pcg[3] 0
+  set_var Pcg[4] 0
+  set_var Pcg[5] 48
+  set_var Pcg[6] 48
+  set_var Pcg[7] 0
+  set_var i_pcode 24
+  call_func pcg_put
+  # tongue hanging from the right of the mouth (code 25)
+  set_var Pcg[0] 0
+  set_var Pcg[1] 0
+  set_var Pcg[2] 0
+  set_var Pcg[3] 0
+  set_var Pcg[4] 0
+  set_var Pcg[5] 12
+  set_var Pcg[6] 12
+  set_var Pcg[7] 0
+  set_var i_pcode 25
+  call_func pcg_put
+  # pupA
+  set_var Pcg[0] 60
+  set_var Pcg[1] 126
+  set_var Pcg[2] 219
+  set_var Pcg[3] 255
+  set_var Pcg[4] 255
+  set_var Pcg[5] 189
+  set_var Pcg[6] 189
+  set_var Pcg[7] 60
+  set_var i_pcode 3
+  call_func pcg_put
+  # pupB
+  set_var Pcg[0] 60
+  set_var Pcg[1] 126
+  set_var Pcg[2] 219
+  set_var Pcg[3] 255
+  set_var Pcg[4] 189
+  set_var Pcg[5] 189
+  set_var Pcg[6] 60
+  set_var Pcg[7] 60
+  set_var i_pcode 4
+  call_func pcg_put
+  # muzR
+  set_var Pcg[0] 0
+  set_var Pcg[1] 0
+  set_var Pcg[2] 14
+  set_var Pcg[3] 30
+  set_var Pcg[4] 14
+  set_var Pcg[5] 0
+  set_var Pcg[6] 0
+  set_var Pcg[7] 0
+  set_var i_pcode 5
+  call_func pcg_put
+  # muzD
+  set_var Pcg[0] 0
+  set_var Pcg[1] 0
+  set_var Pcg[2] 0
+  set_var Pcg[3] 0
+  set_var Pcg[4] 60
+  set_var Pcg[5] 60
+  set_var Pcg[6] 24
+  set_var Pcg[7] 0
+  set_var i_pcode 6
+  call_func pcg_put
+  # muzL
+  set_var Pcg[0] 0
+  set_var Pcg[1] 0
+  set_var Pcg[2] 112
+  set_var Pcg[3] 120
+  set_var Pcg[4] 112
+  set_var Pcg[5] 0
+  set_var Pcg[6] 0
+  set_var Pcg[7] 0
+  set_var i_pcode 7
+  call_func pcg_put
+  # muzU
+  set_var Pcg[0] 0
+  set_var Pcg[1] 24
+  set_var Pcg[2] 60
+  set_var Pcg[3] 60
+  set_var Pcg[4] 0
+  set_var Pcg[5] 0
+  set_var Pcg[6] 0
+  set_var Pcg[7] 0
+  set_var i_pcode 8
+  call_func pcg_put
+  # scared eyes only (code 26): the two eyes of the scared face, for the warning flash
+  set_var Pcg[0] 0
+  set_var Pcg[1] 54
+  set_var Pcg[2] 54
+  set_var Pcg[3] 0
+  set_var Pcg[4] 0
+  set_var Pcg[5] 0
+  set_var Pcg[6] 0
+  set_var Pcg[7] 0
+  set_var i_pcode 26
+  call_func pcg_put
+  # scared
+  set_var Pcg[0] 0
+  set_var Pcg[1] 54
+  set_var Pcg[2] 54
+  set_var Pcg[3] 0
+  set_var Pcg[4] 42
+  set_var Pcg[5] 84
+  set_var Pcg[6] 0
+  set_var Pcg[7] 0
+  set_var i_pcode 9
+  call_func pcg_put
+  # catR0
+  set_var Pcg[0] 68
+  set_var Pcg[1] 110
+  set_var Pcg[2] 255
+  set_var Pcg[3] 251
+  set_var Pcg[4] 255
+  set_var Pcg[5] 255
+  set_var Pcg[6] 126
+  set_var Pcg[7] 60
+  set_var i_pcode 11
+  call_func pcg_put
+  # catR1
+  set_var Pcg[0] 68
+  set_var Pcg[1] 110
+  set_var Pcg[2] 255
+  set_var Pcg[3] 251
+  set_var Pcg[4] 254
+  set_var Pcg[5] 252
+  set_var Pcg[6] 254
+  set_var Pcg[7] 124
+  set_var i_pcode 12
+  call_func pcg_put
+  # catD0
+  set_var Pcg[0] 195
+  set_var Pcg[1] 231
+  set_var Pcg[2] 255
+  set_var Pcg[3] 219
+  set_var Pcg[4] 255
+  set_var Pcg[5] 255
+  set_var Pcg[6] 126
+  set_var Pcg[7] 60
+  set_var i_pcode 13
+  call_func pcg_put
+  # catD1
+  set_var Pcg[0] 195
+  set_var Pcg[1] 231
+  set_var Pcg[2] 255
+  set_var Pcg[3] 219
+  set_var Pcg[4] 255
+  set_var Pcg[5] 231
+  set_var Pcg[6] 102
+  set_var Pcg[7] 60
+  set_var i_pcode 14
+  call_func pcg_put
+  # catL0
+  set_var Pcg[0] 34
+  set_var Pcg[1] 118
+  set_var Pcg[2] 255
+  set_var Pcg[3] 223
+  set_var Pcg[4] 255
+  set_var Pcg[5] 255
+  set_var Pcg[6] 126
+  set_var Pcg[7] 60
+  set_var i_pcode 15
+  call_func pcg_put
+  # catL1
+  set_var Pcg[0] 34
+  set_var Pcg[1] 118
+  set_var Pcg[2] 255
+  set_var Pcg[3] 223
+  set_var Pcg[4] 127
+  set_var Pcg[5] 63
+  set_var Pcg[6] 127
+  set_var Pcg[7] 62
+  set_var i_pcode 16
+  call_func pcg_put
+  # catU0
+  set_var Pcg[0] 60
+  set_var Pcg[1] 126
+  set_var Pcg[2] 255
+  set_var Pcg[3] 255
+  set_var Pcg[4] 219
+  set_var Pcg[5] 255
+  set_var Pcg[6] 231
+  set_var Pcg[7] 195
+  set_var i_pcode 17
+  call_func pcg_put
+  # catU1
+  set_var Pcg[0] 60
+  set_var Pcg[1] 102
+  set_var Pcg[2] 231
+  set_var Pcg[3] 255
+  set_var Pcg[4] 219
+  set_var Pcg[5] 255
+  set_var Pcg[6] 231
+  set_var Pcg[7] 195
+  set_var i_pcode 18
+  call_func pcg_put
+  # catUback (capture animation only)
+  set_var Pcg[0] 129
+  set_var Pcg[1] 195
+  set_var Pcg[2] 255
+  set_var Pcg[3] 255
+  set_var Pcg[4] 255
+  set_var Pcg[5] 255
+  set_var Pcg[6] 126
+  set_var Pcg[7] 60
+  set_var i_pcode 21
+  call_func pcg_put
+  # bone
+  set_var Pcg[0] 0
+  set_var Pcg[1] 195
+  set_var Pcg[2] 255
+  set_var Pcg[3] 126
+  set_var Pcg[4] 255
+  set_var Pcg[5] 195
+  set_var Pcg[6] 0
+  set_var Pcg[7] 0
+  set_var i_pcode 19
+  call_func pcg_put
+  # fish
+  set_var Pcg[0] 0
+  set_var Pcg[1] 57
+  set_var Pcg[2] 127
+  set_var Pcg[3] 251
+  set_var Pcg[4] 127
+  set_var Pcg[5] 57
+  set_var Pcg[6] 0
+  set_var Pcg[7] 0
+  set_var i_pcode 20
+  call_func pcg_put
+return
+
+# Pcg[0..7] holds 8 rows with bit7 = leftmost pixel; reverse bits if needed
+def_func pcg_put
+  do_if i_pcglsb
+    set_var i_pk 0
+    set_condexp i_pk < 8
+    loop_while Condexp
+      set_var i_pv Pcg[i_pk]
+      set_var i_pr 0
+      set_var i_pb 0
+      set_condexp i_pb < 8
+      loop_while Condexp
+        mul_var i_pr 2
+        set_var i_pt i_pv
+        math_var i_pt imod 2
+        add_var i_pr i_pt
+        div_var i_pv 2
+        add_var i_pb 1
+        set_condexp i_pb < 8
+      endloop
+      set_var Pcg[i_pk] i_pr
+      add_var i_pk 1
+      set_condexp i_pk < 8
+    endloop
+  enddo
+  preview_draw_pcg i_pcode Pcg[0]
+return
+
+# ===========================================================================
+#  maze data
+# ===========================================================================
+# parse MapRow[] text into Maze[]: 0 wall, 1 empty, 2 kibble, 3 catnip, 4 door
+def_func load_maze
+  set_var i_pel 0
+  set_var i_nn 0
+  set_var i_lr 0
+  set_condexp i_lr < 28
+  loop_while Condexp
+    set_var s_mrow MapRow[i_lr]
+    set_var i_lc 0
+    set_condexp i_lc < 27
+    loop_while Condexp
+      eval_char s_mrow i_lc i_ch
+      set_var i_tv 1
+      set_condexp i_ch == 88
+      do_if Condexp
+        set_var i_tv 0
+      enddo
+      set_condexp i_ch == 46
+      do_if Condexp
+        set_var i_tv 2
+        add_var i_pel 1
+      enddo
+      set_condexp i_ch == 111
+      do_if Condexp
+        set_var i_tv 3
+        add_var i_pel 1
+        set_condexp i_nn < 4
+        do_if Condexp
+          set_var NipX[i_nn] i_lc
+          set_var NipY[i_nn] i_lr
+          add_var i_nn 1
+        enddo
+      enddo
+      set_condexp i_ch == 45
+      do_if Condexp
+        set_var i_tv 4
+      enddo
+      set_var i_dk 0
+      set_condexp i_ch == 75
+      do_if Condexp
+        set_var i_dk 1
+        set_var i_tv 0
+      enddo
+      set_var i_mi i_lr
+      mul_var i_mi 27
+      add_var i_mi i_lc
+      set_var Maze[i_mi] i_tv
+      set_var Deco[i_mi] i_dk
+      add_var i_lc 1
+      set_condexp i_lc < 27
+    endloop
+    add_var i_lr 1
+    set_condexp i_lr < 28
+  endloop
+  call_func build_wraps
+  # the bonus fish appears after about 29% and 70% of the items are eaten
+  set_var i_fth1 i_pel
+  mul_var i_fth1 7
+  div_var i_fth1 24
+  set_var i_fth2 i_pel
+  mul_var i_fth2 7
+  div_var i_fth2 10
+return
+
+# find the tunnels (open tiles on the left or right edge) and pair them diagonally:
+# the i-th tunnel from the top on the left joins the i-th from the bottom on the right
+def_func build_wraps
+  set_var i_ntl 0
+  set_var i_ntr 0
+  set_var i_bw 0
+  set_condexp i_bw < 28
+  loop_while Condexp
+    set_var WrL[i_bw] 0
+    set_var WrR[i_bw] 0
+    set_var TunF[i_bw] 0
+    set_var i_mi i_bw
+    mul_var i_mi 27
+    set_var i_te Maze[i_mi]
+    set_condexp i_te != 0
+    do_if Condexp
+      set_var TunL[i_ntl] i_bw
+      add_var i_ntl 1
+      set_var TunF[i_bw] 1
+    enddo
+    add_var i_mi 26
+    set_var i_te Maze[i_mi]
+    set_condexp i_te != 0
+    do_if Condexp
+      set_var TunR[i_ntr] i_bw
+      add_var i_ntr 1
+      set_var TunF[i_bw] 1
+    enddo
+    add_var i_bw 1
+    set_condexp i_bw < 28
+  endloop
+  set_var i_bi 0
+  set_condexp i_bi < i_ntl
+  loop_while Condexp
+    set_var i_bj i_ntr
+    sub_var i_bj 1
+    sub_var i_bj i_bi
+    set_var i_bk TunL[i_bi]
+    set_var i_bm TunR[i_bj]
+    set_var WrL[i_bk] i_bm
+    set_var WrR[i_bm] i_bk
+    add_var i_bi 1
+    set_condexp i_bi < i_ntl
+  endloop
+return
+
+# tile type at (i_qx,i_qy) -> i_qt (a tunnel row continues off the side edges)
+def_func tile_at
+  set_var i_qt 0
+  set_condexp i_qy >= 0
+  set_var i_ta Condexp
+  set_condexp i_qy <= 27
+  add_var i_ta Condexp
+  set_condexp i_ta == 2
+  do_if Condexp
+    set_condexp i_qx >= 0
+    set_var i_tb Condexp
+    set_condexp i_qx <= 26
+    add_var i_tb Condexp
+    set_condexp i_tb == 2
+    do_if Condexp
+      set_var i_ti i_qy
+      mul_var i_ti 27
+      add_var i_ti i_qx
+      set_var i_qt Maze[i_ti]
+    else
+      set_var i_ti i_qy
+      mul_var i_ti 27
+      set_condexp i_qx > 0
+      do_if Condexp
+        add_var i_ti 26
+      enddo
+      set_var i_te Maze[i_ti]
+      set_condexp i_te != 0
+      do_if Condexp
+        set_var i_qt 1
+      enddo
+    enddo
+  enddo
+return
+
+# rebuild the kibble text (RowS) and catnip text (RowN) of maze row i_br
+def_func build_row
+  set_str RowS[i_br]
+  set_str RowN[i_br]
+  set_var i_bc 0
+  set_condexp i_bc < 27
+  loop_while Condexp
+    set_var i_mi i_br
+    mul_var i_mi 27
+    add_var i_mi i_bc
+    set_var i_tv Maze[i_mi]
+    set_var i_cc 32
+    set_var i_cn 32
+    set_condexp i_tv == 2
+    do_if Condexp
+      set_var i_cc 1
+    enddo
+    set_condexp i_tv == 3
+    do_if Condexp
+      set_var i_cn 22
+      do_if i_pblink
+        set_var i_cn 2
+      enddo
+    enddo
+    cat_char RowS[i_br] i_cc
+    cat_char RowN[i_br] i_cn
+    add_var i_bc 1
+    set_condexp i_bc < 27
+  endloop
+return
+
+def_func build_all
+  set_var i_br 0
+  set_condexp i_br < 28
+  loop_while Condexp
+    call_func build_row
+    add_var i_br 1
+    set_condexp i_br < 28
+  endloop
+return
+
+# draw the walls once, save as a ppm and load it as the preview image
+def_func bake_bg
+  preview_draw_buffer 1
+  preview_draw_clear
+  preview_draw_lwidth 1
+  preview_draw_colour 1 1 1
+  preview_draw_cursor 0 0
+  preview_draw_shape 2 1 639 479
+  preview_draw_lwidth 1
+  preview_draw_colour 110 16 42
+  set_var i_wr 0
+  set_condexp i_wr < 28
+  loop_while Condexp
+    set_var i_wc 0
+    set_condexp i_wc < 27
+    loop_while Condexp
+      set_var i_mi i_wr
+      mul_var i_mi 27
+      add_var i_mi i_wc
+      set_var i_tv Maze[i_mi]
+      set_var i_x0 i_wc
+      mul_var i_x0 16
+      add_var i_x0 i_ox
+      set_var i_y0 i_wr
+      mul_var i_y0 16
+      add_var i_y0 i_oy
+      set_var i_dk Deco[i_mi]
+      set_condexp i_tv == 0
+      set_var i_te Condexp
+      set_condexp i_dk == 0
+      add_var i_te Condexp
+      set_condexp i_te == 2
+      do_if Condexp
+        preview_draw_cursor i_x0 i_y0
+        set_var i_ex i_x0
+        add_var i_ex 15
+        set_var i_ey i_y0
+        add_var i_ey 15
+        preview_draw_shape 2 1 i_ex i_ey
+      enddo
+      add_var i_wc 1
+      set_condexp i_wc < 27
+    endloop
+    add_var i_wr 1
+    set_condexp i_wr < 28
+  endloop
+  # the kennel: a doghouse with a solid pitched roof, thick wooden walls and an arched doorway
+  preview_draw_lwidth 1
+  preview_draw_colour 200 120 60
+  set_var i_ry 194
+  set_condexp i_ry <= 224
+  loop_while Condexp
+    set_var i_hw i_ry
+    sub_var i_hw 194
+    mul_var i_hw 62
+    div_var i_hw 30
+    set_var i_ex 224
+    sub_var i_ex i_hw
+    preview_draw_cursor i_ex i_ry
+    set_var i_ex 224
+    add_var i_ex i_hw
+    preview_draw_shape 1 0 i_ex i_ry
+    add_var i_ry 1
+    set_condexp i_ry <= 224
+  endloop
+  preview_draw_lwidth 4
+  preview_draw_cursor 171 224
+  preview_draw_shape 1 0 171 286
+  preview_draw_cursor 171 286
+  preview_draw_shape 1 0 214 286
+  preview_draw_cursor 234 286
+  preview_draw_shape 1 0 276 286
+  preview_draw_cursor 276 286
+  preview_draw_shape 1 0 276 224
+  preview_draw_lwidth 2
+  preview_draw_colour 230 190 120
+  preview_draw_cursor 217 287
+  preview_draw_shape 1 0 217 279
+  preview_draw_cursor 217 279
+  preview_draw_shape 1 0 219 275
+  preview_draw_cursor 219 275
+  preview_draw_shape 1 0 224 273
+  preview_draw_cursor 224 273
+  preview_draw_shape 1 0 229 275
+  preview_draw_cursor 229 275
+  preview_draw_shape 1 0 231 279
+  preview_draw_cursor 231 279
+  preview_draw_shape 1 0 231 287
+  # tunnel mouths: a coloured bar at each end; matching colours are joined
+  preview_draw_lwidth 1
+  set_var i_bi 0
+  set_condexp i_bi < i_ntl
+  loop_while Condexp
+    set_var i_t i_bi
+    math_var i_t imod 2
+    set_condexp i_t == 0
+    do_if Condexp
+      preview_draw_colour 255 90 200
+    else
+      preview_draw_colour 255 170 40
+    enddo
+    set_var i_ey TunL[i_bi]
+    mul_var i_ey 16
+    add_var i_ey i_oy
+    add_var i_ey 2
+    preview_draw_cursor 1 i_ey
+    add_var i_ey 11
+    preview_draw_shape 2 1 4 i_ey
+    set_var i_bj i_ntr
+    sub_var i_bj 1
+    sub_var i_bj i_bi
+    set_var i_ey TunR[i_bj]
+    mul_var i_ey 16
+    add_var i_ey i_oy
+    add_var i_ey 2
+    preview_draw_cursor 443 i_ey
+    add_var i_ey 11
+    preview_draw_shape 2 1 446 i_ey
+    add_var i_bi 1
+    set_condexp i_bi < i_ntl
+  endloop
+  # fixed labels of the side panel
+  preview_draw_colour 255 255 255
+  preview_draw_cursor 456 32
+  preview_draw_string 2 SCORE
+  set_str s_t HIGH SCORE
+  preview_draw_cursor 456 100
+  preview_draw_string 2 s_t
+  preview_draw_cursor 456 168
+  preview_draw_string 2 LEVEL
+  preview_draw_cursor 456 236
+  preview_draw_string 2 LIVES
+  preview_draw_colour 140 140 140
+  set_str s_t W A S D or , . 6 v
+  preview_draw_cursor 456 380
+  preview_draw_string 1 s_t
+  set_str s_t move
+  preview_draw_cursor 456 392
+  preview_draw_string 1 s_t
+  set_str s_t P pause  Q quit
+  preview_draw_cursor 456 410
+  preview_draw_string 1 s_t
+  set_str s_bgfile kibblecat_maze.ppm
+  preview_draw_save s_bgfile
+  preview_file s_bgfile
+  preview_load
+  preview_draw_clear
+  preview_draw_buffer i_bufmode
+  preview_draw_lwidth 1
+return
+
+# ===========================================================================
+#  splash screen
+# ===========================================================================
+def_func splash
+  preview_draw_clear
+  preview_draw_colour 1 1 1
+  preview_draw_cursor 0 0
+  preview_draw_shape 2 1 639 479
+  preview_draw_colour 255 160 40
+  preview_draw_cursor 80 24
+  preview_draw_string 6 KIBBLE-CAT
+  # the cat, four puppies, kibbles, catnip and a fish
+  preview_draw_colour 255 160 40
+  preview_draw_cursor 70 110
+  preview_draw_string 4 Chr[12]
+  set_var i_k 0
+  set_condexp i_k < 4
+  loop_while Condexp
+    set_var i_sx i_k
+    mul_var i_sx 56
+    add_var i_sx 150
+    preview_draw_colour Gcr[i_k] Gcg[i_k] Gcb[i_k]
+    preview_draw_cursor i_sx 110
+    preview_draw_string 4 Chr[3]
+    set_condexp i_k >= 2
+    do_if Condexp
+      preview_draw_colour 1 1 1
+      preview_draw_cursor i_sx 110
+      preview_draw_string 4 Chr[23]
+      set_var i_ec 25
+      set_condexp i_k == 3
+      do_if Condexp
+        set_var i_ec 24
+      enddo
+      preview_draw_colour 235 40 60
+      preview_draw_cursor i_sx 110
+      preview_draw_string 4 Chr[i_ec]
+    else
+      preview_draw_colour 255 255 255
+      preview_draw_cursor i_sx 110
+      preview_draw_string 4 Chr[6]
+    enddo
+    add_var i_k 1
+    set_condexp i_k < 4
+  endloop
+  preview_draw_colour 225 175 110
+  preview_draw_cursor 390 110
+  preview_draw_string 4 Chr[1]
+  preview_draw_cursor 430 110
+  preview_draw_string 4 Chr[1]
+  preview_draw_colour 90 255 130
+  preview_draw_cursor 480 110
+  preview_draw_string 4 Chr[2]
+  preview_draw_colour 250 128 114
+  preview_draw_cursor 540 110
+  preview_draw_string 4 Chr[20]
+  # a label centred under each group of sprites
+  preview_draw_colour 160 160 160
+  preview_draw_cursor 74 148
+  preview_draw_string 1 CAT
+  preview_draw_cursor 222 148
+  preview_draw_string 1 PUPPIES
+  preview_draw_cursor 397 148
+  preview_draw_string 1 KIBBLES
+  preview_draw_cursor 484 148
+  preview_draw_string 1 NIP
+  preview_draw_cursor 540 148
+  preview_draw_string 1 FISH
+  preview_draw_colour 255 255 255
+  preview_draw_cursor 224 168
+  preview_draw_string 3 CONTROLS
+  preview_draw_colour 255 255 0
+  set_str s_t W or 6
+  preview_draw_cursor 110 214
+  preview_draw_string 2 s_t
+  set_str s_t S or v
+  preview_draw_cursor 110 240
+  preview_draw_string 2 s_t
+  set_str s_t A or ,
+  preview_draw_cursor 110 266
+  preview_draw_string 2 s_t
+  set_str s_t D or .
+  preview_draw_cursor 110 292
+  preview_draw_string 2 s_t
+  set_str s_t P
+  preview_draw_cursor 110 318
+  preview_draw_string 2 s_t
+  set_str s_t Q
+  preview_draw_cursor 110 344
+  preview_draw_string 2 s_t
+  preview_draw_colour 255 255 255
+  set_str s_t Move up
+  preview_draw_cursor 300 214
+  preview_draw_string 2 s_t
+  set_str s_t Move down
+  preview_draw_cursor 300 240
+  preview_draw_string 2 s_t
+  set_str s_t Move left
+  preview_draw_cursor 300 266
+  preview_draw_string 2 s_t
+  set_str s_t Move right
+  preview_draw_cursor 300 292
+  preview_draw_string 2 s_t
+  set_str s_t Pause
+  preview_draw_cursor 300 318
+  preview_draw_string 2 s_t
+  set_str s_t Quit game
+  preview_draw_cursor 300 344
+  preview_draw_string 2 s_t
+  preview_draw_colour 160 160 160
+  set_str s_t Gobble every kibble. Catnip scares the puppies - chase them!
+  preview_draw_cursor 36 384
+  preview_draw_string 1 s_t
+  set_str s_t Type the keys into the PARDUS input box. Q on this screen exits.
+  preview_draw_cursor 36 398
+  preview_draw_string 1 s_t
+  preview_draw_colour 255 220 0
+  set_str s_t PRESS ANY KEY TO START
+  preview_draw_cursor 144 424
+  preview_draw_string 2 s_t
+  preview_draw_show
+  gui_update
+  set_str s_keys
+  poll_user OFF OFF s_keys
+  set_str s_keys
+  poll_user ON OFF s_keys
+  eval_char s_keys 0 i_kcode
+  set_condexp i_kcode == 113
+  do_if Condexp
+    set_var i_go 0
+  enddo
+  set_condexp i_kcode == 81
+  do_if Condexp
+    set_var i_go 0
+  enddo
+  # the PCG random sequence is identical every run: burn a human-timed number of values
+  set_var i_nb Millis
+  math_var i_nb imod 500
+  set_condexp i_nb > 0
+  loop_while Condexp
+    randpcg OFF f_rr
+    sub_var i_nb 1
+    set_condexp i_nb > 0
+  endloop
+return
+
+# ===========================================================================
+#  game set-up
+# ===========================================================================
+def_func new_game
+  set_var i_score 0
+  set_var i_lives i_startlives
+  set_var i_level 0
+  set_var i_nextlife 12000
+  set_var i_paused 0
+  set_var i_fr 0
+  set_var i_pblink 1
+  # the first maze: i_maze, or a random one (the random sequence has been
+  # advanced by a human-timed amount on the splash screen)
+  set_var i_mstart i_maze
+  set_condexp i_mstart < 1
+  set_var i_t Condexp
+  set_condexp i_mstart > 3
+  add_var i_t Condexp
+  set_condexp i_t > 0
+  do_if Condexp
+    randpcg OFF i_mstart ON
+    math_var i_mstart imod 3
+    add_var i_mstart 1
+  enddo
+  call_func start_level
+return
+
+def_func start_level
+  add_var i_level 1
+  # the maze rotates with the level: first maze, then the next one, and so on
+  set_var i_mz i_mstart
+  add_var i_mz i_level
+  sub_var i_mz 2
+  math_var i_mz imod 3
+  add_var i_mz 1
+  call_func init_map
+  call_func load_maze
+  call_func bake_bg
+  call_func build_all
+  set_var i_eaten 0
+  set_var i_fruit 0
+  call_func reset_positions
+return
+
+# put the cat and the pups at their start tiles and begin the GET SET phase
+def_func reset_positions
+  set_var i_px i_csx
+  set_var i_py i_csy
+  set_var i_pd 2
+  set_var i_pw -1
+  set_var i_pm 1
+  set_var i_pspd 2
+  set_var i_fright 0
+  set_var i_freeze 0
+  set_var i_gcomb 1
+  set_var i_sidx 0
+  set_var i_stimer Sched[0]
+  set_var i_gmode 0
+  # Pup 0 starts outside the kennel (below its door), the others inside
+  set_var Gx[0] 208
+  set_var Gy[0] 272
+  set_var Gx[1] 208
+  set_var Gy[1] 240
+  set_var Gx[2] 176
+  set_var Gy[2] 240
+  set_var Gx[3] 240
+  set_var Gy[3] 240
+  set_var i_gi 0
+  set_condexp i_gi < 4
+  loop_while Condexp
+    set_var Grev[i_gi] 0
+    set_var Ate[i_gi] 0
+    set_var Gd[i_gi] 3
+    set_var Gm[i_gi] 3
+    set_var i_t i_level
+    sub_var i_t 1
+    mul_var i_t 25
+    set_var i_u Rel[i_gi]
+    sub_var i_u i_t
+    set_condexp i_u < 0
+    do_if Condexp
+      set_var i_u 0
+    enddo
+    set_var Gt[i_gi] i_u
+    add_var i_gi 1
+    set_condexp i_gi < 4
+  endloop
+  set_var Gm[0] 0
+  set_var Gd[0] 2
+  set_var i_state 0
+  set_var i_stt 120
+  set_var i_scx i_csx
+  div_var i_scx 16
+  set_var i_scy i_csy
+  div_var i_scy 16
+  set_var i_osx i_scx
+  set_var i_osy i_scy
+return
+
+# ===========================================================================
+#  main loop
+# ===========================================================================
+def_func play
+  set_var i_playing 1
+  set_var i_quitflag 0
+  loop_while i_playing
+    set_var i_t0 Millis
+    add_var i_fr 1
+    call_func read_keys
+    set_condexp i_paused == 0
+    do_if Condexp
+      call_func step
+    enddo
+    call_func draw_frame
+    preview_draw_show
+    milliduration i_t0 i_dtm
+    set_var f_slp i_frms
+    sub_var f_slp i_dtm
+    set_condexp f_slp > 1.0
+    do_if Condexp
+      div_var f_slp 1000.0
+      sleep f_slp
+    enddo
+  endloop
+return
+
+def_func step
+  set_var i_s0 i_state
+  set_condexp i_s0 == 0
+  call_func st_ready if Condexp
+  set_condexp i_s0 == 1
+  call_func st_play if Condexp
+  set_condexp i_s0 == 2
+  call_func st_dying if Condexp
+  set_condexp i_s0 == 3
+  call_func st_clear if Condexp
+  set_condexp i_s0 == 4
+  call_func st_over if Condexp
+return
+
+def_func st_ready
+  sub_var i_stt 1
+  set_var i_rt 120
+  sub_var i_rt i_stt
+  set_var i_rm i_rt
+  math_var i_rm imod 9
+  set_condexp i_rm == 0
+  do_if Condexp
+    set_var i_rn i_rt
+    div_var i_rn 9
+    set_condexp i_rn < 12
+    do_if Condexp
+      set_var i_nf Notes[i_rn]
+      beep 130 i_nf 45
+    enddo
+  enddo
+  set_condexp i_stt <= 0
+  do_if Condexp
+    set_var i_state 1
+  enddo
+return
+
+def_func st_play
+  set_condexp i_freeze > 0
+  do_if Condexp
+    sub_var i_freeze 1
+  else
+    call_func sched_tick
+    call_func cat_move
+    call_func scent_tick
+    set_var i_gi 0
+    set_condexp i_gi < 4
+    loop_while Condexp
+      call_func pup_step
+      add_var i_gi 1
+      set_condexp i_gi < 4
+    endloop
+    call_func collide
+    call_func fruit_tick
+    call_func fright_tick
+    call_func blink_tick
+    call_func siren_tick
+    set_condexp i_pel <= 0
+    do_if Condexp
+      set_var i_state 3
+      set_var i_stt 100
+      beep 400 523 40
+      beep 400 659 40
+      beep 400 784 40
+    enddo
+  enddo
+return
+
+def_func st_dying
+  sub_var i_stt 1
+  set_var i_t i_stt
+  math_var i_t imod 4
+  set_condexp i_t == 0
+  do_if Condexp
+    set_var i_fq i_stt
+    sub_var i_fq 40
+    set_condexp i_fq < 0
+    do_if Condexp
+      mul_var i_fq -1
+    enddo
+    set_var i_fq2 40
+    sub_var i_fq2 i_fq
+    mul_var i_fq2 14
+    add_var i_fq2 300
+    beep 130 i_fq2 45
+  enddo
+  set_condexp i_stt <= 0
+  do_if Condexp
+    sub_var i_lives 1
+    set_condexp i_lives > 0
+    do_if Condexp
+      call_func reset_positions
+    else
+      set_var i_state 4
+      set_var i_stt 150
+    enddo
+  enddo
+return
+
+def_func st_clear
+  sub_var i_stt 1
+  set_condexp i_stt <= 0
+  do_if Condexp
+    call_func start_level
+  enddo
+return
+
+def_func st_over
+  sub_var i_stt 1
+  set_condexp i_stt <= 0
+  do_if Condexp
+    set_var i_playing 0
+  enddo
+return
+
+# ===========================================================================
+#  keyboard
+# ===========================================================================
+def_func read_keys
+  gui_update
+  set_str s_keys
+  poll_user OFF OFF s_keys
+  set_var s_kl s_keys -1
+  set_var i_klen s_kl
+  set_condexp i_klen > 8
+  do_if Condexp
+    set_var i_klen 8
+  enddo
+  set_var i_kp 0
+  set_condexp i_kp < i_klen
+  loop_while Condexp
+    eval_char s_keys i_kp i_kcode
+    call_func key_dispatch
+    add_var i_kp 1
+    set_condexp i_kp < i_klen
+  endloop
+return
+
+def_func key_dispatch
+  set_condexp i_kcode >= 65
+  set_var i_kd Condexp
+  set_condexp i_kcode <= 90
+  add_var i_kd Condexp
+  set_condexp i_kd == 2
+  do_if Condexp
+    add_var i_kcode 32
+  enddo
+  set_condexp i_kcode == 97
+  call_func k_left if Condexp
+  set_condexp i_kcode == 60
+  call_func k_left if Condexp
+  set_condexp i_kcode == 44
+  call_func k_left if Condexp
+  set_condexp i_kcode == 100
+  call_func k_right if Condexp
+  set_condexp i_kcode == 62
+  call_func k_right if Condexp
+  set_condexp i_kcode == 46
+  call_func k_right if Condexp
+  set_condexp i_kcode == 119
+  call_func k_up if Condexp
+  set_condexp i_kcode == 94
+  call_func k_up if Condexp
+  set_condexp i_kcode == 54
+  call_func k_up if Condexp
+  set_condexp i_kcode == 115
+  call_func k_down if Condexp
+  set_condexp i_kcode == 118
+  call_func k_down if Condexp
+  set_condexp i_kcode == 112
+  call_func k_pause if Condexp
+  set_condexp i_kcode == 113
+  call_func k_quit if Condexp
+return
+
+def_func k_left
+  set_var i_pw 2
+return
+
+def_func k_right
+  set_var i_pw 0
+return
+
+def_func k_up
+  set_var i_pw 3
+return
+
+def_func k_down
+  set_var i_pw 1
+return
+
+def_func k_pause
+  set_condexp i_paused == 0
+  do_if Condexp
+    set_var i_paused 1
+  else
+    set_var i_paused 0
+  enddo
+return
+
+def_func k_quit
+  set_var i_playing 0
+  set_var i_quitflag 1
+return
+
+# ===========================================================================
+#  the cat
+# ===========================================================================
+# is the tile ahead of the cat in direction i_qd passable?  tile (i_tx,i_ty) -> i_ok
+def_func ahead_ok
+  set_var i_qx i_tx
+  add_var i_qx Dx[i_qd]
+  set_var i_qy i_ty
+  add_var i_qy Dy[i_qd]
+  call_func tile_at
+  set_var i_ok 1
+  set_condexp i_qt == 0
+  do_if Condexp
+    set_var i_ok 0
+  enddo
+  set_condexp i_qt == 4
+  do_if Condexp
+    set_var i_ok 0
+  enddo
+return
+
+def_func cat_move
+  # reversing is allowed at any time
+  set_condexp i_pw >= 0
+  do_if Condexp
+    set_var i_t i_pd
+    add_var i_t 2
+    math_var i_t imod 4
+    set_condexp i_pw == i_t
+    do_if Condexp
+      set_var i_pd i_pw
+      set_var i_pm 1
+    enddo
+  enddo
+  set_var i_ax i_px
+  math_var i_ax imod 16
+  set_var i_ay i_py
+  math_var i_ay imod 16
+  set_condexp i_ax == 0
+  set_var i_al Condexp
+  set_condexp i_ay == 0
+  add_var i_al Condexp
+  set_condexp i_al == 2
+  do_if Condexp
+    set_var i_tx i_px
+    div_var i_tx 16
+    set_var i_ty i_py
+    div_var i_ty 16
+    call_func cat_eat
+    set_condexp i_pw >= 0
+    do_if Condexp
+      set_var i_qd i_pw
+      call_func ahead_ok
+      do_if i_ok
+        set_var i_pd i_pw
+      enddo
+    enddo
+    set_var i_qd i_pd
+    call_func ahead_ok
+    set_var i_pm i_ok
+  enddo
+  do_if i_pm
+    set_var i_t Dx[i_pd]
+    mul_var i_t i_pspd
+    add_var i_px i_t
+    set_var i_t Dy[i_pd]
+    mul_var i_t i_pspd
+    add_var i_py i_t
+  enddo
+  set_condexp i_px <= -32
+  do_if Condexp
+    set_var i_t i_py
+    div_var i_t 16
+    set_var i_py WrL[i_t]
+    mul_var i_py 16
+    set_var i_px 432
+  enddo
+  set_condexp i_px >= 448
+  do_if Condexp
+    set_var i_t i_py
+    div_var i_t 16
+    set_var i_py WrR[i_t]
+    mul_var i_py 16
+    set_var i_px -16
+  enddo
+return
+
+# eat whatever lies on tile (i_tx,i_ty)
+def_func cat_eat
+  set_condexp i_tx >= 0
+  set_var i_c1 Condexp
+  set_condexp i_tx <= 26
+  add_var i_c1 Condexp
+  set_condexp i_c1 == 2
+  do_if Condexp
+    set_var i_mi i_ty
+    mul_var i_mi 27
+    add_var i_mi i_tx
+    set_var i_tv Maze[i_mi]
+    set_condexp i_tv == 2
+    do_if Condexp
+      set_var Maze[i_mi] 1
+      set_var i_pts 10
+      call_func add_score
+      sub_var i_pel 1
+      add_var i_eaten 1
+      set_var i_br i_ty
+      call_func build_row
+      call_func crunch
+      call_func fruit_chk
+    enddo
+    set_condexp i_tv == 3
+    do_if Condexp
+      set_var Maze[i_mi] 1
+      set_var i_pts 50
+      call_func add_score
+      sub_var i_pel 1
+      add_var i_eaten 1
+      set_var i_br i_ty
+      call_func build_row
+      call_func nip_on
+      call_func fruit_chk
+    enddo
+  enddo
+return
+
+# a quick crunch: two short high notes, alternating pitch
+def_func crunch
+  set_condexp i_wk == 0
+  do_if Condexp
+    set_var i_wk 1
+    beep 28 1320 32
+    beep 22 880 20
+  else
+    set_var i_wk 0
+    beep 28 1100 32
+    beep 22 740 20
+  enddo
+return
+
+def_func fruit_chk
+  set_condexp i_eaten == i_fth1
+  do_if Condexp
+    set_var i_fruit 450
+  enddo
+  set_condexp i_eaten == i_fth2
+  do_if Condexp
+    set_var i_fruit 450
+  enddo
+return
+
+def_func add_score
+  add_var i_score i_pts
+  set_condexp i_score >= i_nextlife
+  do_if Condexp
+    add_var i_lives 1
+    add_var i_nextlife 12000
+    beep 300 880 40
+    beep 300 1100 40
+    beep 300 1320 40
+  enddo
+return
+
+def_func nip_on
+  set_var i_fright 400
+  set_var i_t i_level
+  sub_var i_t 1
+  mul_var i_t 30
+  sub_var i_fright i_t
+  set_condexp i_fright < 100
+  do_if Condexp
+    set_var i_fright 100
+  enddo
+  set_var i_gcomb 1
+  beep 180 600 40
+  beep 180 900 40
+  beep 180 1200 40
+  set_condexp i_fright > 0
+  do_if Condexp
+    set_var i_fi 0
+    set_condexp i_fi < 4
+    loop_while Condexp
+      set_var Ate[i_fi] 0
+      set_condexp Gm[i_fi] == 0
+      do_if Condexp
+        set_var Gm[i_fi] 1
+        set_var Grev[i_fi] 1
+      enddo
+      add_var i_fi 1
+      set_condexp i_fi < 4
+    endloop
+  enddo
+return
+
+def_func fright_tick
+  set_condexp i_fright > 0
+  do_if Condexp
+    sub_var i_fright 1
+    set_condexp i_fright == 0
+    do_if Condexp
+      set_var i_fi 0
+      set_condexp i_fi < 4
+      loop_while Condexp
+        set_condexp Gm[i_fi] == 1
+        do_if Condexp
+          set_var Gm[i_fi] 0
+        enddo
+        add_var i_fi 1
+        set_condexp i_fi < 4
+      endloop
+    enddo
+  enddo
+return
+
+# the catnip shimmers: it swaps between its two leaning pictures
+def_func blink_tick
+  set_var i_t i_fr
+  math_var i_t imod 12
+  set_condexp i_t == 0
+  do_if Condexp
+    set_condexp i_pblink == 0
+    do_if Condexp
+      set_var i_pblink 1
+    else
+      set_var i_pblink 0
+    enddo
+    set_var i_br i_pw1
+    call_func build_row
+    set_var i_br i_pw2
+    call_func build_row
+  enddo
+return
+
+def_func siren_tick
+  do_if i_siren
+    set_var i_t i_fr
+    set_condexp i_fright > 0
+    do_if Condexp
+      math_var i_t imod 10
+      set_condexp i_t == 0
+      do_if Condexp
+        beep 40 880 8
+      enddo
+    else
+      math_var i_t imod 25
+      set_condexp i_t == 0
+      do_if Condexp
+        beep 50 660 6
+      enddo
+      set_condexp i_t == 12
+      do_if Condexp
+        beep 50 550 6
+      enddo
+    enddo
+  enddo
+return
+
+def_func fruit_tick
+  set_condexp i_fruit > 0
+  do_if Condexp
+    sub_var i_fruit 1
+    set_var i_cdx i_px
+    sub_var i_cdx i_fsx
+    mul_var i_cdx i_cdx
+    set_var i_cdy i_py
+    sub_var i_cdy i_fsy
+    mul_var i_cdy i_cdy
+    add_var i_cdx i_cdy
+    set_condexp i_cdx < 100
+    do_if Condexp
+      set_var i_fruit 0
+      set_var i_pts i_level
+      mul_var i_pts 200
+      add_var i_pts 100
+      call_func add_score
+      beep 160 1200 40
+      beep 160 1500 40
+      beep 240 1800 40
+    enddo
+  enddo
+return
+
+# ===========================================================================
+#  pups
+# ===========================================================================
+def_func sched_tick
+  set_var i_t Sched[i_sidx]
+  set_condexp i_t > 0
+  do_if Condexp
+    sub_var i_stimer 1
+    set_condexp i_stimer <= 0
+    do_if Condexp
+      add_var i_sidx 1
+      set_var i_stimer Sched[i_sidx]
+      set_var i_gmode i_sidx
+      math_var i_gmode imod 2
+      set_var i_fi 0
+      set_condexp i_fi < 4
+      loop_while Condexp
+        set_var i_t 0
+        set_condexp Gm[i_fi] == 0
+        add_var i_t Condexp
+        set_condexp i_gmode == 1
+        add_var i_t Condexp
+        set_condexp i_t == 2
+        do_if Condexp
+          set_var Grev[i_fi] 1
+        enddo
+        add_var i_fi 1
+        set_condexp i_fi < 4
+      endloop
+    enddo
+  enddo
+return
+
+def_func pup_step
+  set_var i_gm Gm[i_gi]
+  set_condexp i_gm == 3
+  call_func gs_wait if Condexp
+  set_condexp i_gm == 4
+  call_func gs_leave if Condexp
+  set_condexp i_gm == 6
+  call_func gs_enter if Condexp
+  set_condexp i_gm == 0
+  call_func gs_roam if Condexp
+  set_condexp i_gm == 1
+  call_func gs_roam if Condexp
+  set_condexp i_gm == 2
+  call_func gs_roam if Condexp
+  # returning eyes move twice as fast: a second 2-pixel step
+  set_var i_gm Gm[i_gi]
+  set_condexp i_gm == 2
+  call_func gs_roam if Condexp
+return
+
+def_func gs_wait
+  sub_var Gt[i_gi] 1
+  set_condexp Gt[i_gi] <= 0
+  do_if Condexp
+    set_var Gm[i_gi] 4
+  enddo
+return
+
+# leave the kennel: slide to the middle, then down through the doorway
+def_func gs_leave
+  set_var i_gxx Gx[i_gi]
+  set_condexp i_gxx != 208
+  do_if Condexp
+    set_condexp i_gxx < 208
+    do_if Condexp
+      add_var Gx[i_gi] 2
+    else
+      sub_var Gx[i_gi] 2
+    enddo
+  else
+    add_var Gy[i_gi] 2
+    set_condexp Gy[i_gi] >= 272
+    do_if Condexp
+      set_var Gy[i_gi] 272
+      set_var Gd[i_gi] 2
+      set_var Gm[i_gi] 0
+      set_var i_t 0
+      set_condexp i_fright > 0
+      add_var i_t Condexp
+      set_condexp Ate[i_gi] == 0
+      add_var i_t Condexp
+      set_condexp i_t == 2
+      do_if Condexp
+        set_var Gm[i_gi] 1
+      enddo
+    enddo
+  enddo
+return
+
+# eaten pup drops back into the kennel and is revived
+def_func gs_enter
+  set_var Gx[i_gi] 208
+  sub_var Gy[i_gi] 4
+  set_condexp Gy[i_gi] <= 240
+  do_if Condexp
+    set_var Gy[i_gi] 240
+    set_var Gm[i_gi] 3
+    set_var Gt[i_gi] 100
+  enddo
+return
+
+# one 2-pixel step of a roaming pup (modes 0 normal, 1 frightened, 2 eyes)
+def_func gs_roam
+  set_var i_gm Gm[i_gi]
+  set_var i_go2 1
+  set_condexp i_gm == 0
+  do_if Condexp
+    set_var i_t i_fr
+    math_var i_t imod 8
+    set_condexp i_t == 7
+    do_if Condexp
+      set_var i_go2 0
+    enddo
+  enddo
+  set_condexp i_gm == 1
+  do_if Condexp
+    set_var i_t i_fr
+    math_var i_t imod 2
+    set_condexp i_t == 1
+    do_if Condexp
+      set_var i_go2 0
+    enddo
+  enddo
+  # tunnel slow-down
+  set_condexp i_gm != 2
+  do_if Condexp
+    set_var i_rw Gy[i_gi]
+    math_var i_rw imod 16
+    set_condexp i_rw == 0
+    do_if Condexp
+      set_var i_rw Gy[i_gi]
+      div_var i_rw 16
+      set_condexp TunF[i_rw] == 1
+      do_if Condexp
+        set_var i_gxt Gx[i_gi]
+        set_condexp i_gxt < 96
+        set_var i_tu Condexp
+        set_condexp i_gxt > 336
+        add_var i_tu Condexp
+        set_condexp i_tu > 0
+        do_if Condexp
+          set_var i_t i_fr
+          math_var i_t imod 2
+          set_condexp i_t == 1
+          do_if Condexp
+            set_var i_go2 0
+          enddo
+        enddo
+      enddo
+    enddo
+  enddo
+  do_if i_go2
+    set_var i_ax Gx[i_gi]
+    math_var i_ax imod 16
+    set_var i_ay Gy[i_gi]
+    math_var i_ay imod 16
+    set_condexp i_ax == 0
+    set_var i_al Condexp
+    set_condexp i_ay == 0
+    add_var i_al Condexp
+    set_condexp i_al == 2
+    do_if Condexp
+      set_var i_tx Gx[i_gi]
+      div_var i_tx 16
+      set_var i_ty Gy[i_gi]
+      div_var i_ty 16
+      set_var i_enter 0
+      set_condexp i_gm == 2
+      set_var i_enter Condexp
+      set_condexp i_tx == 13
+      add_var i_enter Condexp
+      set_condexp i_ty == 17
+      add_var i_enter Condexp
+      set_condexp i_enter == 3
+      do_if Condexp
+        set_var Gm[i_gi] 6
+        set_var Gd[i_gi] 3
+        set_var i_go2 0
+      else
+        set_condexp Grev[i_gi] == 1
+        do_if Condexp
+          set_var Grev[i_gi] 0
+          set_var i_t Gd[i_gi]
+          add_var i_t 2
+          math_var i_t imod 4
+          set_var Gd[i_gi] i_t
+        else
+          call_func pup_pick
+        enddo
+      enddo
+    enddo
+  enddo
+  do_if i_go2
+    set_var i_d Gd[i_gi]
+    set_var i_t Dx[i_d]
+    mul_var i_t 2
+    add_var Gx[i_gi] i_t
+    set_var i_t Dy[i_d]
+    mul_var i_t 2
+    add_var Gy[i_gi] i_t
+    set_condexp Gx[i_gi] <= -32
+    do_if Condexp
+      set_var i_wp Gy[i_gi]
+      div_var i_wp 16
+      set_var i_wp WrL[i_wp]
+      mul_var i_wp 16
+      set_var Gy[i_gi] i_wp
+      set_var Gx[i_gi] 432
+    enddo
+    set_condexp Gx[i_gi] >= 448
+    do_if Condexp
+      set_var i_wp Gy[i_gi]
+      div_var i_wp 16
+      set_var i_wp WrR[i_wp]
+      mul_var i_wp 16
+      set_var Gy[i_gi] i_wp
+      set_var Gx[i_gi] -16
+    enddo
+  enddo
+return
+
+# Brown's scent trail: every 2 seconds the newest mark becomes the old one
+def_func scent_tick
+  set_var i_t i_fr
+  math_var i_t imod 100
+  set_condexp i_t == 0
+  do_if Condexp
+    set_var i_osx i_scx
+    set_var i_osy i_scy
+    set_var i_scx i_px
+    add_var i_scx 8
+    div_var i_scx 16
+    set_var i_scy i_py
+    add_var i_scy 8
+    div_var i_scy 16
+  enddo
+return
+
+# the pup's target tile -> (i_tgx,i_tgy)
+def_func pup_target
+  # cat tile, and squared distance from this pup to the cat
+  set_var i_ptx i_px
+  add_var i_ptx 8
+  div_var i_ptx 16
+  set_var i_pty i_py
+  add_var i_pty 8
+  div_var i_pty 16
+  set_var i_cdx i_tx
+  sub_var i_cdx i_ptx
+  mul_var i_cdx i_cdx
+  set_var i_cdy i_ty
+  sub_var i_cdy i_pty
+  mul_var i_cdy i_cdy
+  add_var i_cdx i_cdy
+  set_condexp i_gm == 2
+  do_if Condexp
+    set_var i_tgx 13
+    set_var i_tgy 17
+  else
+    set_condexp i_gm == 1
+    do_if Condexp
+      # scared: aim directly away from the cat
+      set_var i_tgx i_tx
+      mul_var i_tgx 2
+      sub_var i_tgx i_ptx
+      set_var i_tgy i_ty
+      mul_var i_tgy 2
+      sub_var i_tgy i_pty
+    else
+      set_condexp i_gmode == 1
+      do_if Condexp
+        call_func hunt_target
+      else
+        # scatter: patrol the corners, moving on one corner each time
+        set_var i_t i_sidx
+        div_var i_t 2
+        add_var i_t i_gi
+        math_var i_t imod 4
+        set_var i_tgx Scx[i_t]
+        set_var i_tgy Scy[i_t]
+      enddo
+    enddo
+  enddo
+return
+
+def_func hunt_target
+  # Cream, and the fall-back for the others: the cat itself
+  set_var i_tgx i_ptx
+  set_var i_tgy i_pty
+  # Brown: the old scent mark until within 5 tiles
+  set_var i_t 0
+  set_condexp i_gi == 1
+  add_var i_t Condexp
+  set_condexp i_cdx > 25
+  add_var i_t Condexp
+  set_condexp i_t == 2
+  do_if Condexp
+    set_var i_tgx i_osx
+    set_var i_tgy i_osy
+  enddo
+  # Grey: lead the cat by half the grid distance between them (8 at most)
+  set_condexp i_gi == 2
+  do_if Condexp
+    set_var i_bx i_tx
+    sub_var i_bx i_ptx
+    set_condexp i_bx < 0
+    do_if Condexp
+      mul_var i_bx -1
+    enddo
+    set_var i_by i_ty
+    sub_var i_by i_pty
+    set_condexp i_by < 0
+    do_if Condexp
+      mul_var i_by -1
+    enddo
+    add_var i_bx i_by
+    div_var i_bx 2
+    set_condexp i_bx > 8
+    do_if Condexp
+      set_var i_bx 8
+    enddo
+    set_var i_t Dx[i_pd]
+    mul_var i_t i_bx
+    add_var i_tgx i_t
+    set_var i_t Dy[i_pd]
+    mul_var i_t i_bx
+    add_var i_tgy i_t
+  enddo
+  # Pink: visit uneaten catnip in turn, but pounce if the cat is within 6 tiles
+  set_var i_t 0
+  set_condexp i_gi == 3
+  add_var i_t Condexp
+  set_condexp i_cdx > 36
+  add_var i_t Condexp
+  set_condexp i_t == 2
+  do_if Condexp
+    call_func guard_target
+  enddo
+return
+
+# starting from a catnip that changes every 4 seconds, take the first one left
+def_func guard_target
+  set_var i_np i_fr
+  div_var i_np 200
+  set_var i_nt 0
+  set_condexp i_nt < i_nn
+  loop_while Condexp
+    set_var i_k i_np
+    add_var i_k i_nt
+    math_var i_k imod i_nn
+    set_var i_mi NipY[i_k]
+    mul_var i_mi 27
+    add_var i_mi NipX[i_k]
+    set_condexp Maze[i_mi] == 3
+    do_if Condexp
+      set_var i_tgx NipX[i_k]
+      set_var i_tgy NipY[i_k]
+      set_var i_nt i_nn
+    else
+      add_var i_nt 1
+    enddo
+    set_condexp i_nt < i_nn
+  endloop
+return
+
+# choose the direction at tile (i_tx,i_ty) for pup i_gi
+def_func pup_pick
+  call_func pup_target
+  set_var i_opp Gd[i_gi]
+  add_var i_opp 2
+  math_var i_opp imod 4
+  set_var i_best -1
+  set_var i_bd 1000000
+  set_var i_nleg 0
+  set_var i_d 3
+  set_condexp i_d >= 0
+  loop_while Condexp
+    set_condexp i_d != i_opp
+    do_if Condexp
+      set_var i_qx i_tx
+      add_var i_qx Dx[i_d]
+      set_var i_qy i_ty
+      add_var i_qy Dy[i_d]
+      call_func tile_at
+      set_var i_lgl 1
+      set_condexp i_qt == 0
+      do_if Condexp
+        set_var i_lgl 0
+      enddo
+      set_condexp i_qt == 4
+      do_if Condexp
+        set_condexp i_gm == 2
+        set_var i_lgl Condexp
+      enddo
+      do_if i_lgl
+        set_var Lg[i_nleg] i_d
+        add_var i_nleg 1
+        set_var i_dx2 i_qx
+        sub_var i_dx2 i_tgx
+        mul_var i_dx2 i_dx2
+        set_var i_dy2 i_qy
+        sub_var i_dy2 i_tgy
+        mul_var i_dy2 i_dy2
+        add_var i_dx2 i_dy2
+        set_condexp i_dx2 < i_bd
+        do_if Condexp
+          set_var i_bd i_dx2
+          set_var i_best i_d
+        enddo
+      enddo
+    enddo
+    sub_var i_d 1
+    set_condexp i_d >= 0
+  endloop
+  set_condexp i_gm == 1
+  do_if Condexp
+    set_condexp i_nleg > 0
+    do_if Condexp
+      randpcg OFF f_rr
+      set_condexp f_rr < 0.5
+      do_if Condexp
+        randpcg OFF f_r
+        mul_var f_r i_nleg
+        set_var i_k f_r
+        set_condexp i_k >= i_nleg
+        do_if Condexp
+          set_var i_k i_nleg
+          sub_var i_k 1
+        enddo
+        set_var i_best Lg[i_k]
+      enddo
+    enddo
+  enddo
+  set_condexp i_best < 0
+  do_if Condexp
+    set_var i_best i_opp
+  enddo
+  set_var Gd[i_gi] i_best
+return
+
+def_func collide
+  set_var i_ci 0
+  set_condexp i_ci < 4
+  loop_while Condexp
+    set_var i_cm Gm[i_ci]
+    set_var i_tc 0
+    set_condexp i_cm == 0
+    add_var i_tc Condexp
+    set_condexp i_cm == 1
+    add_var i_tc Condexp
+    set_condexp i_cm == 4
+    add_var i_tc Condexp
+    set_condexp i_tc > 0
+    do_if Condexp
+      set_var i_cdx Gx[i_ci]
+      sub_var i_cdx i_px
+      mul_var i_cdx i_cdx
+      set_var i_cdy Gy[i_ci]
+      sub_var i_cdy i_py
+      mul_var i_cdy i_cdy
+      add_var i_cdx i_cdy
+      set_condexp i_cdx < 100
+      do_if Condexp
+        set_condexp i_cm == 1
+        do_if Condexp
+          set_var Gm[i_ci] 2
+          set_var Ate[i_ci] 1
+          set_var i_pts 200
+          mul_var i_pts i_gcomb
+          add_var i_pts 100
+          call_func add_score
+          add_var i_gcomb 1
+          beep 110 1500 40
+          beep 170 1050 40
+          beep 230 720 40
+        else
+          set_var i_state 2
+          set_var i_stt 80
+          set_var i_ci 4
+        enddo
+      enddo
+    enddo
+    add_var i_ci 1
+    set_condexp i_ci < 4
+  endloop
+return
+
+# ===========================================================================
+#  drawing
+# ===========================================================================
+def_func draw_frame
+  preview_draw_clear
+  preview_draw_colour 225 175 110
+  set_var i_dr 0
+  set_condexp i_dr < 28
+  loop_while Condexp
+    set_var i_dy i_dr
+    mul_var i_dy 16
+    add_var i_dy i_oy
+    preview_draw_cursor i_ox i_dy
+    preview_draw_string 2 RowS[i_dr]
+    add_var i_dr 1
+    set_condexp i_dr < 28
+  endloop
+  # catnip (two rows)
+  preview_draw_colour 90 255 130
+  set_var i_dy i_pw1
+  mul_var i_dy 16
+  add_var i_dy i_oy
+  preview_draw_cursor i_ox i_dy
+  preview_draw_string 2 RowN[i_pw1]
+  set_var i_dy i_pw2
+  mul_var i_dy 16
+  add_var i_dy i_oy
+  preview_draw_cursor i_ox i_dy
+  preview_draw_string 2 RowN[i_pw2]
+  # bonus fish
+  set_condexp i_fruit > 0
+  do_if Condexp
+    preview_draw_colour 250 128 114
+    set_var i_sx i_fsx
+    add_var i_sx i_ox
+    set_var i_sy i_fsy
+    add_var i_sy i_oy
+    preview_draw_cursor i_sx i_sy
+    preview_draw_string 2 Chr[20]
+  enddo
+  # pups (visible while playing or getting ready)
+  set_condexp i_state <= 1
+  do_if Condexp
+    set_var i_gi 0
+    set_condexp i_gi < 4
+    loop_while Condexp
+      call_func draw_pup
+      add_var i_gi 1
+      set_condexp i_gi < 4
+    endloop
+  enddo
+  set_condexp i_state != 4
+  do_if Condexp
+    call_func draw_cat
+  enddo
+  # side panel
+  preview_draw_colour 255 255 0
+  preview_draw_cursor 456 52
+  preview_draw_string 2 i_score
+  set_var i_hs i_hiscore
+  set_condexp i_score > i_hs
+  do_if Condexp
+    set_var i_hs i_score
+  enddo
+  preview_draw_cursor 456 120
+  preview_draw_string 2 i_hs
+  preview_draw_cursor 456 188
+  preview_draw_string 2 i_level
+  set_var i_li 0
+  set_var i_nli i_lives
+  sub_var i_nli 1
+  set_condexp i_li < i_nli
+  loop_while Condexp
+    set_var i_sx i_li
+    mul_var i_sx 20
+    add_var i_sx 456
+    preview_draw_cursor i_sx 262
+    preview_draw_string 2 Chr[12]
+    add_var i_li 1
+    set_condexp i_li < i_nli
+  endloop
+  # banners
+  preview_draw_colour 255 255 255
+  set_condexp i_state == 0
+  do_if Condexp
+    preview_draw_colour 255 255 0
+    set_str s_rdy GET SET!
+    preview_draw_cursor 160 232
+    preview_draw_string 2 s_rdy
+  enddo
+  set_condexp i_state == 4
+  do_if Condexp
+    preview_draw_colour 255 40 40
+    set_str s_t GAME OVER
+    preview_draw_cursor 152 232
+    preview_draw_string 2 s_t
+  enddo
+  set_condexp i_paused == 1
+  do_if Condexp
+    preview_draw_colour 255 255 255
+    preview_draw_cursor 176 272
+    preview_draw_string 2 PAUSED
+  enddo
+return
+
+def_func draw_pup
+  set_var i_gm Gm[i_gi]
+  set_var i_sx Gx[i_gi]
+  add_var i_sx i_ox
+  set_var i_sy Gy[i_gi]
+  add_var i_sy i_oy
+  set_condexp i_sx >= 0
+  set_var i_vis Condexp
+  set_condexp i_sx <= 620
+  add_var i_vis Condexp
+  set_condexp i_vis == 2
+  do_if Condexp
+    set_var i_gc 3
+    set_var i_t i_fr
+    div_var i_t 6
+    math_var i_t imod 2
+    add_var i_gc i_t
+    set_condexp i_gm == 1
+    do_if Condexp
+      preview_draw_colour 240 60 110
+      set_condexp i_fright < 120
+      set_var i_fl Condexp
+      set_var i_t i_fr
+      div_var i_t 10
+      math_var i_t imod 2
+      set_condexp i_t == 0
+      add_var i_fl Condexp
+      set_condexp i_fl == 2
+      set_var i_fl Condexp
+      preview_draw_cursor i_sx i_sy
+      preview_draw_string 2 Chr[i_gc]
+      preview_draw_colour 20 20 60
+      preview_draw_cursor i_sx i_sy
+      preview_draw_string 2 Chr[9]
+      # nearly recovered: only the eyes flash white
+      do_if i_fl
+        preview_draw_colour 255 255 255
+        preview_draw_cursor i_sx i_sy
+        preview_draw_string 2 Chr[26]
+      enddo
+    else
+      set_condexp i_gm != 2
+      set_var i_body Condexp
+      set_condexp i_gm != 6
+      add_var i_body Condexp
+      set_condexp i_body == 2
+      do_if Condexp
+        preview_draw_colour Gcr[i_gi] Gcg[i_gi] Gcb[i_gi]
+        preview_draw_cursor i_sx i_sy
+        preview_draw_string 2 Chr[i_gc]
+        set_condexp i_gi >= 2
+        do_if Condexp
+          # mouth: a short dark line with a red tongue; it shifts a little the way the pup looks
+          set_var i_t Gd[i_gi]
+          set_var i_mx Dx[i_t]
+          mul_var i_mx 2
+          add_var i_mx i_sx
+          set_var i_my Dy[i_t]
+          mul_var i_my 2
+          add_var i_my i_sy
+          set_condexp i_mx >= 0
+          do_if Condexp
+            preview_draw_colour 1 1 1
+            preview_draw_cursor i_mx i_my
+            preview_draw_string 2 Chr[23]
+            set_var i_ec 25
+            set_condexp i_gi == 3
+            do_if Condexp
+              set_var i_ec 24
+            enddo
+            preview_draw_colour 235 40 60
+            preview_draw_cursor i_mx i_my
+            preview_draw_string 2 Chr[i_ec]
+          enddo
+        else
+          set_var i_ec Gd[i_gi]
+          add_var i_ec 5
+          preview_draw_colour 255 255 255
+          preview_draw_cursor i_sx i_sy
+          preview_draw_string 2 Chr[i_ec]
+        enddo
+      else
+        preview_draw_colour 255 255 255
+        preview_draw_cursor i_sx i_sy
+        preview_draw_string 2 Chr[19]
+      enddo
+    enddo
+  enddo
+return
+
+def_func draw_cat
+  set_var i_sx i_px
+  add_var i_sx i_ox
+  set_var i_sy i_py
+  add_var i_sy i_oy
+  set_condexp i_sx >= 0
+  set_var i_vis Condexp
+  set_condexp i_sx <= 620
+  add_var i_vis Condexp
+  set_condexp i_vis == 2
+  do_if Condexp
+    set_var i_pc 11
+    set_condexp i_state == 2
+    do_if Condexp
+      set_var i_t i_stt
+      div_var i_t 5
+      math_var i_t imod 4
+      mul_var i_t 2
+      set_var i_pc 12
+      add_var i_pc i_t
+      set_condexp i_t == 6
+      do_if Condexp
+        set_var i_pc 21
+      enddo
+      set_condexp i_stt < 12
+      do_if Condexp
+        set_var i_pc 0
+      enddo
+    else
+      set_var i_m 0
+      do_if i_pm
+        set_var i_t i_fr
+        div_var i_t 4
+        math_var i_t imod 2
+        set_var i_m i_t
+      enddo
+      set_var i_pc i_pd
+      mul_var i_pc 2
+      add_var i_pc 11
+      add_var i_pc i_m
+    enddo
+    set_condexp i_pc > 0
+    do_if Condexp
+      preview_draw_colour 255 160 40
+      preview_draw_cursor i_sx i_sy
+      preview_draw_string 2 Chr[i_pc]
+    enddo
+  enddo
+return
+
+# ===========================================================================
+#  game over screen
+# ===========================================================================
+def_func gameover
+  set_condexp i_score > i_hiscore
+  set_var i_newhi Condexp
+  do_if i_newhi
+    set_var i_hiscore i_score
+  enddo
+  preview_draw_clear
+  preview_draw_colour 1 1 1
+  preview_draw_cursor 0 0
+  preview_draw_shape 2 1 639 479
+  preview_draw_colour 255 60 60
+  set_str s_t GAME OVER
+  preview_draw_cursor 104 110
+  preview_draw_string 6 s_t
+  preview_draw_colour 255 255 255
+  set_str s_t SCORE
+  add_var s_t Space
+  add_var s_t i_score
+  preview_draw_cursor 170 200
+  preview_draw_string 3 s_t
+  do_if i_newhi
+    preview_draw_colour 255 220 0
+    set_str s_t NEW HIGH SCORE!
+    preview_draw_cursor 140 250
+    preview_draw_string 3 s_t
+  else
+    preview_draw_colour 120 255 120
+    set_str s_t HIGH SCORE
+    add_var s_t Space
+    add_var s_t i_hiscore
+    preview_draw_cursor 140 250
+    preview_draw_string 3 s_t
+  enddo
+  preview_draw_colour 160 160 160
+  set_str s_t PRESS ANY KEY
+  preview_draw_cursor 208 340
+  preview_draw_string 2 s_t
+  preview_draw_show
+  gui_update
+  sleep 1.2
+  gui_update
+  set_str s_keys
+  poll_user OFF OFF s_keys
+  set_str s_keys
+  poll_user ON OFF s_keys
+return
+
+exit

@@ -71,7 +71,7 @@
 /* https://codeberg.org/TadPath/PARDUS                                        */
 /*                                                                            */
 /*                                                                            */
-/* P. J. Tadrous 31.01.2020 (last edit 13.09.26)                              */
+/* P. J. Tadrous 31.01.2020 (last edit 10.12.26)                              */
 /*                                                                            */
 /* Cross-platform port (MS Windows via MSYS2 UCRT64 and macOS via clang)      */
 /* 14.11.2026: Every function that touches an operating-system service which  */
@@ -8804,8 +8804,8 @@ int is_not_float(const char *instr, double *out_val)
 // Highly optimized float parser supporting MSVC #IND and #INF codes.
 // out_val is not altered unless there is success (return condition 0)
 // Returns: 
-// 0 = Valid decimal float (stored in out_val)
-// 1 = NOT a valid number format
+// 0 = Valid float (stored in out_val)
+// 1 = NOT a valid finite number (includes "inf", "nan" and underflow to zero)
 // 2 = #IND
 // 3 = #INF
 // 4 = Number too large for a double (Overflow)
@@ -8830,8 +8830,12 @@ int is_not_float(const char *instr, double *out_val)
 
     // 4. If endptr moved past instr, strtod found a valid number formatting baseline
     if (endptr != instr) {
-        // Catch numbers that are too large for a double (Overflow)
-        if (errno == ERANGE) return 4;
+        // Catch numbers that are too large (Overflow) or too small (Underflow)
+        if (errno == ERANGE) {
+            if (fabs(val) > 1.0) return 4;    // overflow
+            if (val == 0.0) return 1;         // underflowed to zero
+        }
+        if (!isfinite(val)) return 1;         // "inf", "nan"
         
         *out_val = val;
         return 0; // Perfectly valid standard float format confirmed!
@@ -8849,6 +8853,7 @@ check_special_tokens:
 
     return 1; // Not a valid float number format
 }
+
 
 int is_not_yesno(const char *instr)
 // Checks if a string instr is either "Yes" or "No" (case sensitive)

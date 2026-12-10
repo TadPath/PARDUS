@@ -1,7 +1,7 @@
 <span font="sans" weight="bold" size="xx-large" foreground="#1a5fb4">The PCS Programming Language</span>
 
 by Dr. Paul J. Tadrous
-27.02.2020 - 04.12.2026
+27.02.2020 - 10.12.2026
 
 
 
@@ -1812,7 +1812,7 @@ This reads the value of the &lt;info_ID&gt; struct member of the actuator define
     <span font="monospace" background="#f0f0f0" foreground="#c01c28"> <tt>#define INFO_UNIT_TYPE 46 // Server only  // LG        // Read only</tt> </span>
     <span font="monospace" background="#f0f0f0" foreground="#c01c28"> <tt>#define INFO_PIN_MS1   47                 // LG</tt> </span>
     <span font="monospace" background="#f0f0f0" foreground="#c01c28"> <tt>#define INFO_PIN_MS2   48                 // LG</tt> </span>
-    <span font="monospace" background="#f0f0f0" foreground="#c01c28"> <tt>#define INFO_PIN_MS3   49                 // LG</tt> </span>
+    <span font="monospace" background="#f0f0f0" foreground="#c01c28"> <tt>#define INFO_PIN_MS3   54                 // LG</tt> </span>
     <span font="monospace" background="#f0f0f0" foreground="#c01c28"> <tt>#define INFO_SD_TYPE</tt><tt> </tt><tt>  53                 // LG</tt> </span>
     <span font="monospace" background="#f0f0f0" foreground="#c01c28">  </span>
     <span font="monospace" background="#f0f0f0" foreground="#c01c28"> <tt>// These are the values for a Binary actuator:</tt> </span>
@@ -3143,7 +3143,7 @@ This allows you to add a list of white-space separated words to the end of a use
 <b>Note</b>: Up to 24 &lt;STR_VAR&gt; string arguments may be used in one command. If no [str] arguments are provided the command has no effect. The limitations on what arguments are permitted are the same as for the command set_str  (which see).
 <b>Note</b>: Each [str] argument will be appended to the &lt;STR_VAR&gt; separated by a single space (ASCII character 32) regardless of whatever type or number of white space character(s) was used to separate arguments in the command. No space will be added between the initial value of &lt;STR_VAR&gt; and the first [str] argument. No space will be printed to the end of the list of argument strings. 
 <b>Note</b>: Each [str] argument will be treated as a string constant and not a variable (of any data type). If a variable name is included in these arguments it will be treated just as a string and will not be evaluated (so the variable's name will be concatenated 'as is'). If you want to add the value contained in some variable to the end of a string then use the add_var command instead (which see).
-<b>Note</b>: The interpreter has a limit on the maximum size of any argument. This is set by the MAX_ARGLEN value in the interpreter source code which, at the time of writing is 64 bytes. It is important to note that bytes do not necessarily equate to characters. While standard ASCII characters are 1 byte each, UTF-8 Unicode characters (such as box-drawing symbols or emojis) typically consume 3 or 4 bytes each. For example, the ═ symbol uses 3 bytes; therefore, a single argument can contain a maximum of 21 of these characters before exceeding the 64-byte limit.
+<b>Note</b>: The interpreter has a limit on the maximum size of any argument. This is set by the MAX_ARGLEN value in the interpreter source code which, at the time of writing is 64 printable bytes. It is important to note that bytes do not necessarily equate to characters. While standard ASCII characters are 1 byte each, UTF-8 Unicode characters (such as box-drawing symbols or emojis) typically consume 3 or 4 bytes each. For example, the ═ symbol uses 3 bytes; therefore, a single argument can contain a maximum of 21 of these characters before exceeding the 64-byte limit.
 <b>Caution</b>: Do not exceed MAX_ARGLEN bytes per argument. If a string exceeds this limit, the interpreter will truncate it at the byte level. This may result in <b>malformed UTF-8 sequences</b> for Unicode characters, likely causing the string to fail to render. For ASCII text, the string will simply be truncated.
 
 
@@ -4104,8 +4104,7 @@ This is the array version of math_var (which see for more detail). Array indices
 &lt;array_receptor&gt; - a user-defined array variable capable of receiving the numerical result and, for non-string data types, initially containing a numerical value used as an argument for the mathematical function to be performed.
 [array_modifier] - a varval that may be a constant, a system variable, a user-defined single variable or a user-defined array variable containing a numerical value if it is to be used with non-string receptors. If this is to be used with a string receptor and it is also a string then it does not have to be numerical.
 &lt;math_func&gt; a varval of type string that evaluates to one of the values described in the section for math_var - so see that section for a detailed description.
-<b>Note</b>: Unlike the single value version of this function, the modifier (if present) must be a user-defined array and not a constant.
-<b>Note</b>: The operation will take place from the indexed receptor array member to the end of the receptor array if no modifier is used. If a modifier is required then the number of elements from the index of the receptor to the end of the receptor will be compared to the number of elements from the index of the modifier to the end of the modifier. If either one of those numbers is smaller than the other then the smaller number of elements will dictate the range over which the operation will be performed and the operation will start at the index of each array and continue for that many elements. Any elements not in the operated range will be unchanged.
+<b>Note</b>: The operation will take place from the indexed receptor array member to the end of the receptor array if no modifier is used. If a modifier is required then the number of elements from the index of the receptor to the end of the receptor will be compared to the number of elements from the index of the modifier to the end of the modifier. If either one of those numbers is smaller than the other then the smaller number of elements will dictate the range over which the operation will be performed and the operation will start at the index of each array and continue for that many elements. Any elements not in the operated range will be unchanged. A scalar modifier is applied to every element from the receptor’s index to its end.
 <b>Note</b>: If a mathematical function requires a modifier then the modifier argument must be supplied. Otherwise it may be supplied as an option without generating errors - it will just be silently ignored.
 <b>Note</b>: All data types may be used but, if the receptor is of string type then only an assignment equals ('=') operation may be performed. That is why string arrays need not contain numerical values for the case of '='.
 <b>Note</b>: Aliasing is permitted - you may use the same variable as receptor and modifier with the same or different index in each instance.
@@ -4307,7 +4306,7 @@ This is one of the preview overlay graphics commands. This executes a batch of d
 The first element of the array will be a value representing the <i>type of command</i> to execute and will dictate what values must follow it.
 After this will follow one or more parameter values as specified by the initial 'type of command' value
 This pattern can be repeated indefinitely till the array is properly terminated with the GSI_TYPE_END termination code value (see below).
-<b>Note</b>:  This command does respect the index you provide in your integer array argument. So if you provide an array as mydrawing[idx], the mydrawing array will always be read from index 0 regardless of the values of idx.
+<b>Note</b>:  This command does not respect the index you provide in your integer array argument. So if you provide an array as mydrawing[idx], the mydrawing array will always be read from index 0 regardless of the values of idx.
 <b>Note</b>: The permitted 'Type of command' constants are those shown in the table below. In your PCS code you may use either the raw numerical value or the #defined constant if you have a header file included that includes those constants such as stdpard.pch:
 
 
@@ -5101,7 +5100,7 @@ Standard formatting / control / escape characters like '\n' will be printed verb
 Recall that PCS does not use delimiters of any kind to define strings or characters to be inserted into strings. If you use single or double quotes as either the whole or part of an argument then those quotes will become part of the string.
 <b>Note</b>: Each [str] argument will be appended to the &lt;STR_VAR&gt; separated by a single space (ASCII character 32) regardless of whatever type or number of white space character(s) was used to separate arguments in the command. No space will be added between the initial value of &lt;STR_VAR&gt; and the first [str] argument. No space will be printed to the end of the list of argument strings. 
 <b>Note</b>: Each [str] argument will be treated as a string constant and not a variable (of any data type). If a variable name is included in these arguments it will be treated just as a string and will not be evaluated (so the variable's name will be concatenated 'as is'). If you want to add the value contained in some variable to the end of a string then use the add_var command instead (which see).
-<b>Note</b>: The interpreter has a limit on the maximum size of any argument. This is set by the MAX_ARGLEN value in the interpreter source code which, at the time of writing is 64 bytes. It is important to note that bytes do not necessarily equate to characters. While standard ASCII characters are 1 byte each, UTF-8 Unicode characters (such as box-drawing symbols or emojis) typically consume 3 or 4 bytes each. For example, the ═ symbol uses 3 bytes; therefore, a single argument can contain a maximum of 21 of these characters before exceeding the 64-byte limit.
+<b>Note</b>: The interpreter has a limit on the maximum size of any argument. This is set by the MAX_ARGLEN value in the interpreter source code which, at the time of writing is 64 printable bytes. It is important to note that bytes do not necessarily equate to characters. While standard ASCII characters are 1 byte each, UTF-8 Unicode characters (such as box-drawing symbols or emojis) typically consume 3 or 4 bytes each. For example, the ═ symbol uses 3 bytes; therefore, a single argument can contain a maximum of 21 of these characters before exceeding the 64-byte limit.
 <b>Caution</b>: Do not exceed MAX_ARGLEN bytes per argument. If a string exceeds this limit, the interpreter will truncate it at the byte level. This may result in <b>malformed UTF-8 sequences</b> for Unicode characters, likely causing the string to fail to render. For ASCII text, the string will simply be truncated.
 
 

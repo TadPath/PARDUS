@@ -1,12 +1,15 @@
 Pardus pcs 1
+
 ################################################################################
 # SPDX-License-Identifier: CC0-1.0
+# Author: Dr P. J. Tadrous (Pardus Project)
 # License: CC0 1.0 Universal (Public Domain Dedication)
 # To the extent possible under law, the author(s) have waived all copyright and
-# related or neighbouring rights to this example script.
+# related or neighbouring rights to this file.
 # Deed: https://creativecommons.org/publicdomain/zero/1.0/
 # Provided "AS IS", without warranty of any kind.
 ################################################################################
+
 verbosity 1
 gui_update_period 6
 
@@ -49,11 +52,11 @@ def_var int Score 0
 def_var int Pellets_Left 0
 
 # Sprites
-def_var string Pac_L _
-def_var string Pac_U _
-def_var string Pac_R _
-def_var string Pac_D _
-def_var string Pac_Current _
+def_var string Mzm_L _
+def_var string Mzm_U _
+def_var string Mzm_R _
+def_var string Mzm_D _
+def_var string Mzm_Current _
 
 def_var int P_Timer 0
 def_var int MChaser_Vuln FALSE
@@ -103,15 +106,15 @@ def_func main
   print_graphics ON
 
   # --- 1. Construct Sprites ---
-  set_str Pac_L
-  cat_char Pac_L 9668
-  set_str Pac_U
-  cat_char Pac_U 9650
-  set_str Pac_R
-  cat_char Pac_R 9658
-  set_str Pac_D
-  cat_char Pac_D 9660
-  set_var Pac_Current Pac_R
+  set_str Mzm_L
+  cat_char Mzm_L 9668
+  set_str Mzm_U
+  cat_char Mzm_U 9650
+  set_str Mzm_R
+  cat_char Mzm_R 9658
+  set_str Mzm_D
+  cat_char Mzm_D 9660
+  set_var Mzm_Current Mzm_R
 
   # --- 2. Screen Buffer Init ---
   call_func setup_aether_grid
@@ -175,19 +178,19 @@ def_func main
       
       set_condexp P_Dir_X == -1
       do_if Condexp
-         set_var Pac_Current Pac_L
+         set_var Mzm_Current Mzm_L
       enddo
       set_condexp P_Dir_X == 1
       do_if Condexp
-         set_var Pac_Current Pac_R
+         set_var Mzm_Current Mzm_R
       enddo
       set_condexp P_Dir_Y == 1
       do_if Condexp
-         set_var Pac_Current Pac_U
+         set_var Mzm_Current Mzm_U
       enddo
       set_condexp P_Dir_Y == -1
       do_if Condexp
-         set_var Pac_Current Pac_D
+         set_var Mzm_Current Mzm_D
       enddo
     enddo
 
@@ -271,14 +274,14 @@ def_func main
 
     # 6. Render Updates
     call_func get_screen_coords_old_p
-    print_colour 100 100 100
+    print_colour 85 85 85
     print_cursor loop_x loop_y
     print_value Space 0
     
     call_func get_screen_coords_p
-    print_colour 255 255 0
+    print_colour 255 85 255
     print_cursor loop_x loop_y
-    print_value Pac_Current 0
+    print_value Mzm_Current 0
     
     set_var loop_x G_Old_X
     set_var loop_y G_Old_Y
@@ -299,9 +302,9 @@ def_func main
     call_func get_screen_coords_g
     set_condexp MChaser_Vuln == TRUE
     do_if Condexp
-       print_colour 64 64 255 # Blue MChaser
+       print_colour 85 255 255   # Cyan MChaser
     else
-       print_colour 255 0 0   # Red MChaser
+       print_colour 255 255 85   # Yellow MChaser
     enddo
     print_cursor loop_x loop_y
     print_value MChaser_Char 0
@@ -405,7 +408,7 @@ def_func show_splash
     do_if Condexp
       print_colour 255 255 255
     else
-      print_colour 100 100 100
+      print_colour 85 85 85
     enddo
 
     print_cursor 2 2
@@ -710,12 +713,12 @@ def_func draw_full_map
        
        set_condexp Cell_Val == 1
        do_if Condexp
-         print_colour 0 0 255
+         print_colour 0 170 0
          print_value Wall_Char 0
        enddo
        set_condexp Cell_Val == 2
        do_if Condexp
-         print_colour 255 180 180
+         print_colour 255 255 85
          print_value Dot_Char 0
        enddo
        set_condexp Cell_Val == 3
