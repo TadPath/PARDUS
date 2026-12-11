@@ -38,7 +38,7 @@ def_func main
 
 # Create preview overlay graphics array for the bounding box displays.
 def_array int gar 18 0
-# Set the data for the tracker box (blue)
+# Set the data for the tracker box (red)
  set_var gar[0]  GSI_TYPE_ENV
  set_var gar[1]  OP_PREVIEW_DRAW_COLOUR
  set_var gar[2]  255    # R (Bright Red)

@@ -12,7 +12,7 @@ Pardus pcs 1
 verbosity 1
 
 ####################################################
-# Maths commands test - simplified Weiner filter.  #
+# Maths commands test - simplified Wiener filter.  #
 ####################################################
 
 def_func main

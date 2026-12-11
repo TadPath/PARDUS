@@ -8,7 +8,7 @@
 
 <span font="sans" weight="bold" size="xx-large" foreground="#1a5fb4"><b>User </b><b>Guide</b></span>
 
-Document created: 18.06.2026,   Last edited: 26.11.2026
+Document created: 18.06.2026,   Last edited: 11.12.2026
 
 
 [IMAGE:image1.png]
@@ -845,7 +845,7 @@ If a script is not running then this Ctrl+c action will forcibly terminate pardc
 In regards to PCS programs run via pcs-cli, the 'gui update' is not a null command but it is lot more light-weight. In CLI mode this update drains any GLib background sources (such as timers or async I/O) without GUI overhead. Also, when using pcs-cli, pressing Ctrl+c on the terminal will interrupt the script - there is no GUI interrupt button option here so that is your only way to interrupt a running script.
 
 <span font="sans" weight="bold" size="x-large" foreground="#f66151">Interactive user input</span>
-The 'User Input' entry box that appears while a script is running (figure 10.2) is to allow user interactive input to a script. The entries here are accessed inside a running script via the poll_user PCS command. This is also the entry box that gets populated by the ASCII character from the face of the motion control buttons when those buttons are diverted to script as discussed on p.35 .
+The 'User Input' entry box that appears while a script is running (figure 10.2) is to allow user interactive input to a script. The entries here are accessed inside a running script via the poll_user PCS command. You can provide input here by typing in this box. You can also drag-drop a file into this box to supply the full path and name of that file (instead of typing that manually) in scripts that require file input. This is also the entry box that gets populated by the ASCII character from the face of the motion control buttons when those buttons are diverted to script as discussed on p.35 .
 For pcs-cli the poll_user command will accept input from the terminal or terminal emulator from which you are running the script. Because seeing an input cursor or seeing text input on the terminal may interfere with other terminal graphics output by a script (there is no neat separate input GUI entry box with pcs-cli - the same terminal display area is used for input and output) the PCS programming language has facilities to hide the input cursor and to hide any input text (e.g. using the print_graphics command). See the PCS Programming Language user manual for details.
 
 

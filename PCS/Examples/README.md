@@ -94,8 +94,8 @@ Demonstrates the use of trackers in PCS. Requires connection to a pardserver and
 ## unicode_dashboard.pcs
 Demonstrates how to build simple graphical feedback controls in the scripe console.
 
-## Weiner_filter.pcs
-Demonstrates the use of complex arithmetic, array operations and Fourier operations in PCS by implementing a simplified Weiner filter on a small image array hard coded into the script. The program convolves the image then de-convolved it via the simplified Weiner filter. All output is via text rather than graphical images for this small demo.
+## Wiener_filter.pcs
+Demonstrates the use of complex arithmetic, array operations and Fourier operations in PCS by implementing a simplified Wiener filter on a small image array hard coded into the script. The program convolves the image then de-convolves it via the simplified Wiener filter. All output is via text rather than graphical images for this small demo. See the main PARDUS Codeberg repo for a more advanced graphical deconvolution example.
 
 -----
 
@@ -123,4 +123,4 @@ A markdown manual for the interplanetary marauders game, written by an AI.
 A binary file containing the splash image for the interplanetary marauders game. For this to work it has to be placed in the directory where the pardclient interpreter program was run from (or you must edit the PCS script to include the path information of where this file is located).
 
 
-PJT 27.11.2026
+PJT 11.12.2026
