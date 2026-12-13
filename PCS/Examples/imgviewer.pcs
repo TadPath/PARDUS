@@ -13,6 +13,13 @@ gui_update_period 8
 # ==============================================================================
 # PARDUS DYNAMIC PNM VIEWER (V4.8 - FINAL STABLE)
 # FIXED: Colour resets for UI visibility + Error prompt + All Syntax Rules.
+# KNOWN BUGS: This simplistic example parses header lines as strings using
+# fsetvar which consumes all white space after a read. Therefore if the image
+# pixel values in a binary format PNM file after the last header line happen to
+# start with values that are also ASCII white space values (9, 10, 13 and 32)
+# those pixels will be consumed in the header read process and the image will
+# be displays shifted or distorted and/or it may result in an error due to
+# premature end of file.
 # ==============================================================================
 
 # --- GLOBAL DEFINITIONS ---

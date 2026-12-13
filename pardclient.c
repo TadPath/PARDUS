@@ -39,7 +39,7 @@
 /* distribution of resources (stop one user hogging or blocking the system)   */
 /* if that is desireable.                                                     */
 /*                                                                            */
-/* P. J. Tadrous 08.08.2019 - 10.12.26                                        */
+/* P. J. Tadrous 08.08.2019 - 12.12.26                                        */
 /******************************************************************************/
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -345,6 +345,10 @@ int Interrupt_script_request = 0; // Lets the script file reading routines know 
 gulong chk_toggle_handler_id = 0; // To record the stop script toggle hander ID
                                   // so we can uncheck it at will without
                                   // triggering the callback.
+
+// Pre-processor related (temp directories)
+static char *pp_dir = NULL;
+static void remove_pp_files(void);
 
 uint8_t program_abort_in_progress = 0;
 
@@ -6157,17 +6161,16 @@ int run_comparator(PCS_Argument *arg, char *errmsg)
 int float_to_int(double fval, int32_t *x)
 // Convert float to int with error checking
 // *x is set to the nearest integer that fval represents if successful
-// Returns 0 on success
-// Returns 1 on failure (because fval is out of integer range)
+// Returns 0 on success and stores the result in *x.
+// Returns 1 if fval is NaN or rounds to a value outside the int32_t range;
 {
- double conval=0.0;
+ double r = round(fval);
 
- if(fval > 0.0) conval = fval + 0.5;
- if(fval < 0.0) conval = fval - 0.5;
- if(conval > INT32_MAX) return 1;
- if(conval < INT32_MIN) return 1;
+ // Written as a negated "in range" test so that NaN also fails
+ if (!(r >= INT32_MIN && r <= INT32_MAX))
+     return 1;
 
- *x = (int32_t)conval;
+ *x = (int32_t)r;
  return 0;
 }
 
@@ -10179,6 +10182,8 @@ void tidy_up(void)
     WSACleanup();
     #endif
 
+    // Tidying up the temporary directories and files for the pre-processor
+    remove_pp_files();
 
     show_message("\nThe PARDUS client says: Bye!\n", "", MT_INFO, 0);
 
@@ -27520,6 +27525,34 @@ uint8_t is_not_a_prv_toggle_option(char *cmd)
 
 #define PCHK_E_HEADER_FORMAT 99
 
+
+
+static void remove_pp_files(void)
+{
+    if (pp_dir == NULL) return;
+    g_remove(pp_path_main);        // harmless if never created
+    g_remove(pp_path_interrupt);
+    g_rmdir(pp_dir);
+    g_free(pp_dir);
+    pp_dir = NULL;
+}
+
+static const char *get_pp_dir(void)
+{
+    static gboolean registered = FALSE;
+
+    // Create on first use, or again if a tmp cleaner has removed it
+    if (pp_dir == NULL || !g_file_test(pp_dir, G_FILE_TEST_IS_DIR)) {
+        g_free(pp_dir);
+        pp_dir = g_dir_make_tmp("pcs-XXXXXX", NULL);
+        if (pp_dir != NULL && !registered) {
+            atexit(remove_pp_files);
+            registered = TRUE;
+        }
+    }
+    return pp_dir;
+}
+
 int script_preprocess(FILE *fp, unsigned int *linenum, char *errmsg)
 // Runs the PCS script pre-processor on a script
 // fp is a pointer to the beginning of the script file.
@@ -27795,17 +27828,21 @@ error_cleanup:
  if(returnvalue == PCHK_ALL_GOOD){
    rewind(fp);
    const char *target_pp_path = NULL;
-   if (Interrupt_script_request) {
-       snprintf(pp_path_interrupt, sizeof(pp_path_interrupt), "%s%s_stpcs.pcs",
-                g_get_tmp_dir(), G_DIR_SEPARATOR_S);
-       target_pp_path = pp_path_interrupt;
-   } else {
-       snprintf(pp_path_main, sizeof(pp_path_main), "%s%s_pppcs.pcs",
-                g_get_tmp_dir(), G_DIR_SEPARATOR_S);
-       target_pp_path = pp_path_main;
+   const char *pp_dir = get_pp_dir();
+   if (pp_dir == NULL) {
+       snprintf(errmsg, ERRMSG_LEN, "Failed to create temporary directory for the pre-processor");
+       returnvalue = PCHK_E_PREPROC;
+       goto end_preprocess;
    }
 
-   fpppfile = fopen(target_pp_path, "wb");
+   char *pp_path = Interrupt_script_request ? pp_path_interrupt : pp_path_main;
+   size_t pp_size = Interrupt_script_request ? sizeof(pp_path_interrupt)
+                                          : sizeof(pp_path_main);
+   snprintf(pp_path, pp_size, "%s%s%s", pp_dir, G_DIR_SEPARATOR_S,
+            Interrupt_script_request ? "_stpcs.pcs" : "_pppcs.pcs");
+   target_pp_path = pp_path;
+
+   fpppfile = g_fopen(target_pp_path, "wb");
    if (fpppfile == NULL) {
        snprintf(errmsg, ERRMSG_LEN, "Failed to create %.200s (write access denied)", target_pp_path);
        returnvalue = PCHK_E_PREPROC;

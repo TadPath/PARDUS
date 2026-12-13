@@ -2,7 +2,7 @@ The PCS Programming Language
 
 by Dr. Paul J. Tadrous
 
-27.02.2020 - 20.12.2026
+27.02.2020 - 12.12.2026
 
 # Introduction
 
@@ -4157,7 +4157,7 @@ Jumping into the 'Else' portion: If a goto lands between an else and an enddo, t
 
 Safety Warning: Avoid jumping directly into the middle of a conditional block if that block relies on variables that were supposed to be set at the start of the do_if. The interpreter will manage the control flow, but it is the programmer's responsibility to ensure the global variable state is valid for the landing point.
 
-**Note**: If a script contains no formal functions (that is, functions defined by def_func) or only the main function then goto labels may be be placed anywhere. If you have more than just the main function defined in a script (even if that / those other functions are never called) then all goto labels must be placed either within a function block (def_func ... return) or between the very last return command and the exit command of the script. That is to say, labels cannot exist in "No-Man's Land" (the space between function definitions). The script checker will flag these as syntax errors before the script runs, but only when the script contains at least one goto; otherwise they are accepted, and the code there never runs.
+**Note**: If a script contains no formal functions (that is, functions defined by def_func) or only the main function then goto labels may be placed anywhere. If you have more than just the main function defined in a script (even if that / those other functions are never called) then all goto labels must be placed either within a function block (def_func ... return) or between the very last return command and the exit command of the script. That is to say, labels cannot exist in "No-Man's Land" (the space between function definitions). The script checker will flag these as syntax errors before the script runs, but only when the script contains at least one goto; otherwise they are accepted, and the code there never runs.
 
 **Note**: The fact that the goto command can accept a <label> argument that is a variable of the string data type and not just a string constant allows for the implementation of informal 'functions' (subroutines) that can be 'called' from anywhere in the code and that can be made to return either to whence they were called or to anywhere else. This is achieved by altering the string value of the 'return' goto's <label> argument just prior to calling the subroutine.
 
