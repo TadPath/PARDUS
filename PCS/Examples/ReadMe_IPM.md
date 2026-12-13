@@ -25,11 +25,11 @@ This script adheres to the core PCS Version 1 specifications:
 
 - Atomic Operations: All mathematical and logical steps are performed as single-line instructions.
 
-- Global State Management: Uses unique variable prefixes (e.g., `fleet\_bounce`, `M\_Active`) to manage state across function boundaries.
+- Global State Management: Uses unique variable prefixes (e.g., `fleet_bounce`, `M_Active`) to manage state across function boundaries.
 
 - Non-Latching Cursor: Handles the PCS default behavior of resetting the cursor to `0,0` after every print operation.
 
-- String Construction: Builds complex Unicode and whitespace-heavy strings using `cat\_char` and `add\_var` to bypass delimiter constraints.
+- String Construction: Builds complex Unicode and whitespace-heavy strings using `cat_char` and `add_var` to bypass delimiter constraints.
 
 🕹 **How to Play**
 
