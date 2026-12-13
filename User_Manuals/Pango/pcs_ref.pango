@@ -1,7 +1,7 @@
 <span font="sans" weight="bold" size="xx-large" foreground="#1a5fb4">The PCS Programming Language</span>
 
 by Dr. Paul J. Tadrous
-27.02.2020 - 10.12.2026
+27.02.2020 - 13.12.2026
 
 
 
@@ -4274,7 +4274,7 @@ Clears the full VGA preview display area. This sets all the pixel values in the 
 
 <span font="sans" weight="bold" size="large" foreground="#333333">preview_copy</span>
 preview_copy &lt;height&gt; &lt;width&gt; &lt;receptacle&gt; &lt;colchan&gt;
-Copies a rectangular portion of the current preview image into an integer array. The copy begins at a top left corner of the preview image defined by the current value of the system variable PreviewPos. The index of the receptacle array is respected - any writing will occur from that point onwards.
+Copies a rectangular portion of the current preview image into an array of any type. The copy begins at a top left corner of the preview image defined by the current value of the system variable PreviewPos. The index of the receptacle array is respected - any writing will occur from that point onwards.
 &lt;height&gt; - an integer varval with value between 1 and 480 inclusive.
 &lt;width&gt; - an integer varval with value between 1 and 640 inclusive.
 &lt;receptacle&gt; - an array variable of any data type to receive the copied byte values

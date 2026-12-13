@@ -2,7 +2,7 @@ The PCS Programming Language
 
 by Dr. Paul J. Tadrous
 
-27.02.2020 - 12.12.2026
+27.02.2020 - 13.12.2026
 
 # Introduction
 
@@ -4671,7 +4671,7 @@ Clears the full VGA preview display area. This sets all the pixel values in the 
 
 preview_copy <height> <width> <receptacle> <colchan>
 
-Copies a rectangular portion of the current preview image into an integer array. The copy begins at a top left corner of the preview image defined by the current value of the system variable PreviewPos. The index of the receptacle array is respected - any writing will occur from that point onwards.
+Copies a rectangular portion of the current preview image into an array of any type. The copy begins at a top left corner of the preview image defined by the current value of the system variable PreviewPos. The index of the receptacle array is respected - any writing will occur from that point onwards.
 
 <height> - an integer varval with value between 1 and 480 inclusive.
 

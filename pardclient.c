@@ -39,7 +39,7 @@
 /* distribution of resources (stop one user hogging or blocking the system)   */
 /* if that is desireable.                                                     */
 /*                                                                            */
-/* P. J. Tadrous 08.08.2019 - 12.12.26                                        */
+/* P. J. Tadrous 08.08.2019 - 13.12.26                                        */
 /******************************************************************************/
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -21864,16 +21864,18 @@ int math_op(TokenizedLine *tline, char *errmsg)
      case IMOD_X_Y: 
       switch(vtype2) {
         case VDT_FLOAT:       
-          if (float_to_int(fval2, &y_int)) { 
-              snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert float %.9g to int (it is out of int range).", tline->args[0].raw_text, fval2);
-              return 1;
+          if(float_to_int(fval2, &y_int)){ 
+           snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert float %.11g to int.",
+                                                tline->args[0].raw_text, fval2);
+           return 1;
           }
         break;
         case VDT_STR:
          if (!is_not_integer((const char *)cptr2,&y_int)) {
              break;
            } else {
-            snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert string %s to int.", tline->args[0].raw_text, cptr2);
+            snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert string %s to int.",
+                                                tline->args[0].raw_text, cptr2);
             return 1;
            }
         break;
@@ -21959,16 +21961,17 @@ int math_op(TokenizedLine *tline, char *errmsg)
          y = ival2;
        break;
        case VDT_FLOAT:
-         if (float_to_int(fval2, &y)) {
-             snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert float %.9g to int (it is out of int range).",
-                     tline->args[0].raw_text, fval2);
-             return 1;
+         if(float_to_int(fval2, &y)){
+           snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert float %.11g to int.",
+                                                tline->args[0].raw_text, fval2);
+           return 1;
          }
        break;
        case VDT_STR:
          if (!is_not_integer(cptr2,&y)) { break; }
          if (!is_not_float(cptr2,&fval2) && !float_to_int(fval2, &y)) break;
-         snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert string '%s' to int.", tline->args[0].raw_text, cptr2);
+         snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert string '%s' to int.",
+                                                tline->args[0].raw_text, cptr2);
          return 1;
        default:
          snprintf(errmsg,ERRMSG_LEN, "%s: '%s' has an unrecognised data type.",
@@ -22010,16 +22013,18 @@ int math_op(TokenizedLine *tline, char *errmsg)
    case IMOD_X_Y: 
        switch(vtype1) {
          case VDT_FLOAT:       
-           if (float_to_int(fval1, &x_int)) { 
-               snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert float %.9g to int (it is out of int range).", tline->args[0].raw_text, fval1);
-               return 1;
-           }
+          if(float_to_int(fval1, &x_int)){ 
+            snprintf(errmsg,ERRMSG_LEN,"%s: Cannot convert float %.11g to int.",
+                                                tline->args[0].raw_text, fval1);
+            return 1;
+          }
          break;
          case VDT_STR:
           if (!is_not_integer((const char *)cptr1,&x_int)) {
              break;
             } else {
-             snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert string %s to int.", tline->args[0].raw_text, cptr1);
+             snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert string %s to int.",
+                                                tline->args[0].raw_text, cptr1);
              return 1;
             }
          break;
@@ -22192,7 +22197,8 @@ int math_op(TokenizedLine *tline, char *errmsg)
        case ABS_X:
          if (abstype == 1) {
            if (float_to_int(fval1, &ival1)) {
-             snprintf(errmsg,ERRMSG_LEN, "%s: %s result %.9g can't be cast to an integer.", tline->args[0].raw_text, func_arg->raw_text, fval1);
+             snprintf(errmsg,ERRMSG_LEN,"%s: %s result %.11g can't be cast to "
+             "an integer.", tline->args[0].raw_text, func_arg->raw_text, fval1);
              return 1;
             }
            }
@@ -22201,7 +22207,8 @@ int math_op(TokenizedLine *tline, char *errmsg)
        case IMOD_X_Y: Varlist[vidx].Ival[write_idx] = ival1; break;
        default:
          if (float_to_int(fval1, &ival1)) {
-           snprintf(errmsg,ERRMSG_LEN, "%s: %s result %.9g can't be cast to an integer.", tline->args[0].raw_text, func_arg->raw_text, fval1);
+           snprintf(errmsg,ERRMSG_LEN, "%s: %s result %.11g can't be cast to an"
+               " integer.", tline->args[0].raw_text, func_arg->raw_text, fval1);
            return 1;
           }
          Varlist[vidx].Ival[write_idx] = ival1;
@@ -22408,7 +22415,8 @@ int32_t *modvar_i=NULL;
           case VDT_FLOAT: // We must convert fval2 into vtype1:
             if(vtype1 ==  VDT_INT){   
               if(float_to_int(fval2, &ival2)){ 
-                snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert float %.9g to int (it is out of int range).", tline->args[0].raw_text, fval2);
+                snprintf(errmsg,ERRMSG_LEN,"%s: Cannot convert float %.11g to int.",
+                                                tline->args[0].raw_text, fval2);
                 return 1;
                }
              } else { // Only string remains
@@ -22505,7 +22513,8 @@ second_pass:
           case VDT_FLOAT: // We must convert modvar_d into vtype1:
             if(vtype1 ==  VDT_INT){   
               if(float_to_int(modvar_d[mdx], &ival2)){ 
-                snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert float %.9g to int (it is out of int range).", tline->args[0].raw_text, modvar_d[mdx]);
+                snprintf(errmsg,ERRMSG_LEN,"%s: Cannot convert float %.11g to int.",
+                                        tline->args[0].raw_text, modvar_d[mdx]);
                 return 1;
                }
              } else { // Only string remains
@@ -22648,9 +22657,10 @@ skip_int_maths:
    case IMOD_X_Y: 
        switch(vtype1) {
          case VDT_FLOAT:       
-           if (float_to_int(fval1, &x_int)) { 
-               snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert float %.9g to int (it is out of int range).", tline->args[0].raw_text, fval1);
-               return 1;
+           if(float_to_int(fval1, &x_int)){ 
+            snprintf(errmsg,ERRMSG_LEN,"%s: Cannot convert float %.11g to int.",
+                                                tline->args[0].raw_text, fval1);
+            return 1;
            }
          break;
          case VDT_INT: 
@@ -22706,13 +22716,14 @@ skip_int_maths:
  if (nargs == 2) {
      switch (vtype1) {
          case VDT_FLOAT:
-             y_dou = fval2;
-             if(fnum == IMOD_X_Y){
-                 if (float_to_int(fval2, &y_int)) {
-                     snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert modifier float %.9g to int (out of range).", tline->args[0].raw_text, fval2);
-                     return 1;
-                 }
+           y_dou = fval2;
+           if(fnum == IMOD_X_Y){
+             if(float_to_int(fval2, &y_int)){
+              snprintf(errmsg,ERRMSG_LEN,"%s: Cannot convert float %.11g to int.",
+                                                tline->args[0].raw_text, fval2);
+              return 1;
              }
+           }
          break;
          case VDT_INT:
              y_dou = (double)ival2;
@@ -22828,8 +22839,9 @@ skip_int_maths:
      switch(fnum) {
        case ABS_X:
          if (abstype == 1) {
-           if (float_to_int(fval1, &ival1)) {
-             snprintf(errmsg,ERRMSG_LEN, "%s: %s result %.9g can't be cast to an integer at index %u.", tline->args[0].raw_text, func_arg->raw_text, fval1, mdx);
+           if(float_to_int(fval1, &ival1)){
+             snprintf(errmsg,ERRMSG_LEN,"%s: %s result %.11g can't be cast to "
+             "an integer at index %u.", tline->args[0].raw_text, func_arg->raw_text, fval1, mdx);
              return 1;
             }
            }
@@ -22838,7 +22850,8 @@ skip_int_maths:
        case IMOD_X_Y: recvar_i[mdx] = ival1; break;
        default:
          if (float_to_int(fval1, &ival1)) {
-           snprintf(errmsg,ERRMSG_LEN, "%s: %s result %.9g can't be cast to an integer at index %u.", tline->args[0].raw_text, func_arg->raw_text, fval1, mdx);
+           snprintf(errmsg,ERRMSG_LEN,"%s: %s result %.11g can't be cast to an "
+           "integer at index %u.", tline->args[0].raw_text, func_arg->raw_text, fval1, mdx);
            return 1;
           }
          recvar_i[mdx] = ival1;
@@ -24683,16 +24696,18 @@ int32_t *inval_i=NULL;
    case VDT_INT: 
     switch(vtype2) {
       case VDT_FLOAT:       
-        if (float_to_int(fval2, &thresh_int)) { 
-            snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert float %.9g to int (it is out of int range).", tline->args[0].raw_text, fval2);
-            return 1;
+        if(float_to_int(fval2, &thresh_int)){ 
+          snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert float %.11g to int.",
+                                                tline->args[0].raw_text, fval2);
+          return 1;
         }
       break;
       case VDT_STR:
        if (!is_not_integer((const char *)cptr2,&thresh_int)) {
            break;
          } else {
-          snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert string %s to int.", tline->args[0].raw_text, cptr2);
+          snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert string %s to int.",
+                                                tline->args[0].raw_text, cptr2);
           return 1;
          }
       break;
@@ -24737,7 +24752,8 @@ int32_t *inval_i=NULL;
  switch (vtype2) {
       case VDT_FLOAT:       
         if (float_to_int(fval2, &lenht)) { 
-            snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert float %.9g to int (it is out of int range).", tline->args[0].raw_text, fval2);
+            snprintf(errmsg,ERRMSG_LEN,"%s: Cannot convert float %.11g to int.",
+                                                tline->args[0].raw_text, fval2);
             return 1;
         }
       break;
@@ -24745,7 +24761,8 @@ int32_t *inval_i=NULL;
        if (!is_not_integer((const char *)cptr2,&lenht)) {
            break;
          } else {
-          snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert string %s to int.", tline->args[0].raw_text, cptr2);
+          snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert string %s to int.",
+                                                tline->args[0].raw_text, cptr2);
           return 1;
          }
       break;
@@ -24775,16 +24792,18 @@ int32_t *inval_i=NULL;
      // Cast the value into an int (dimensions must only be integers):
      switch (vtype2) {
           case VDT_FLOAT:       
-            if (float_to_int(fval2, &wd)) { 
-                snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert float %.9g to int (it is out of int range).", tline->args[0].raw_text, fval2);
-                return 1;
-            }
+           if(float_to_int(fval2, &wd)){ 
+            snprintf(errmsg,ERRMSG_LEN,"%s: Cannot convert float %.11g to int.",
+                                                tline->args[0].raw_text, fval2);
+            return 1;
+           }
           break;
           case VDT_STR:
            if (!is_not_integer((const char *)cptr2,&wd)) {
                break;
              } else {
-              snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert string %s to int.", tline->args[0].raw_text, cptr2);
+              snprintf(errmsg,ERRMSG_LEN,"%s: Cannot convert string %s to int.",
+                                                tline->args[0].raw_text, cptr2);
               return 1;
              }
           break;
@@ -25505,8 +25524,9 @@ int common_var_check(TokenizedLine *tline, char *errmsg)
      if(choice == VDT_FLOAT) { 
          try_floatval:
          if(float_to_int(fval, &i32)) {
-             snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert float %s to int (it is out of int range).", cmd_name, source_arg->raw_text);
-             return 1;
+           snprintf(errmsg,ERRMSG_LEN, "%s: Cannot convert float '%s' to int.",
+                                                cmd_name, source_arg->raw_text);
+           return 1;
          }
      } else if(choice == VDT_STR) { 
        if(!is_not_integer(cptr,&ival)) break;
@@ -25745,8 +25765,7 @@ int var_set(unsigned int lval, uint32_t array_idx, void *rval, uint8_t rtype)
             fval2 = *(double *)rval;
             try_floatval2:
             if(float_to_int(fval2, &ival2)){ 
-                show_message(": Cannot convert float value to int (it is out"
-                                              " of int range).",fnn, MT_ERR, 0);
+                show_message(": Cannot convert float value to int.",fnn, MT_ERR, 0);
                 return 2;
              }
             Varlist[lval].Ival[array_idx] = ival2;
@@ -26398,7 +26417,7 @@ int var_op(TokenizedLine *tline, char *errmsg, int func)
           case VDT_FLOAT:       
             try_floatval2:
             if(float_to_int(fval2, &ival2)){ 
-                snprintf(errmsg, ERRMSG_LEN, "%s: Cannot convert float %s to int (it is out of int range).", tline->args[0].raw_text, source_arg->raw_text);
+                snprintf(errmsg, ERRMSG_LEN, "%s: Cannot convert float %s to int.", tline->args[0].raw_text, source_arg->raw_text);
                 return 1;
             }
           break;
@@ -26596,7 +26615,7 @@ int run_var_comp(TokenizedLine *tline, char *errmsg)
           case VDT_FLOAT:       
             try_floatval2:
             if (float_to_int(fval2, &ival2)) { 
-                snprintf(errmsg, ERRMSG_LEN, "%s: Cannot convert float %s to int (it is out of int range).", tline->args[0].raw_text, arg_val2->raw_text);
+                snprintf(errmsg, ERRMSG_LEN, "%s: Cannot convert float %s to int.", tline->args[0].raw_text, arg_val2->raw_text);
                 return 1;
             }
           break;
@@ -32704,8 +32723,8 @@ int link_aot_flow_control(PCS_Program *prog,unsigned int *linenum, char *errmsg)
                try_floatval:
                if(float_to_int(fval, &i32)){
                  returnvalue = PCHK_E_SYNTAX;
-                 snprintf(errmsg, ERRMSG_LEN, "%s: Cannot convert float '%s' to int (it is out"
-                                   " of int range).",tline->args[0].raw_text,tline->args[vaidx].raw_text);
+                 snprintf(errmsg, ERRMSG_LEN, "%s: Cannot convert float '%s' to int.",
+                           tline->args[0].raw_text,tline->args[vaidx].raw_text);
                  goto end_check;
                 } else ival=i32;
              } else if(choice == VDT_STR){
@@ -35862,8 +35881,8 @@ int script_check(PCS_Program *prog,unsigned int *linenum, char *errmsg)
                try_floatval:
                if(float_to_int(fval, &i32)){
                  returnvalue = PCHK_E_SYNTAX;
-                 snprintf(errmsg, ERRMSG_LEN, "%s: Cannot convert float '%s' to int (it is out"
-                                   " of int range).",tline->args[0].raw_text,tline->args[vaidx].raw_text);
+                 snprintf(errmsg, ERRMSG_LEN, "%s: Cannot convert float '%s' to int.",
+                           tline->args[0].raw_text,tline->args[vaidx].raw_text);
                  goto end_check;
                 } else ival=i32;
              } else if(choice == VDT_STR){
@@ -41477,7 +41496,7 @@ int script_run(PCS_Program *prog, unsigned int *linenum, char *errmsg, void (*sr
                try_floatval:
                if(float_to_int(fval, &i32)){
                  returnvalue = PRUN_ERROR;
-                 snprintf(errmsg, ERRMSG_LEN, "%s: Cannot convert float %s to int (it is out of int range).", tline->args[0].raw_text, tline->args[vaidx].raw_text);
+                 snprintf(errmsg, ERRMSG_LEN, "%s: Cannot convert float %s to int.", tline->args[0].raw_text, tline->args[vaidx].raw_text);
                  goto end_script;
                 } else ival=i32;
               } else if(choice == VDT_STR){

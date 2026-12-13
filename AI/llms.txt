@@ -141,7 +141,7 @@ Note: All commands are case-sensitive and parameters are space-separated.
 - `null_command` - do nothing except skip to the next command.
 - `poll_user <wait> <return> <VARVAL>` - Look for input in the GUI text box
 - `preview_clear` - Clears the full VGA preview display area.
-- `preview_copy <height> <width> <receptacle> <colchan>` - Copies a rectangular portion of the current preview image into an integer array. 
+- `preview_copy <height> <width> <receptacle> <colchan>` - Copies a rectangular portion of the current preview image into an array. 
 - `preview_draw_angles <angle1> <angle2>` - set the angles that determine how an ellipse is drawn on the preview overlay buffer.
 - `preview_draw_array <int_array>` - draw a preview overlay buffer based on the instructions in the input array.
 - `preview_draw_blend <truefalse>` - set if preview overlay buffer drawing should blend with or overwrite existing graphics.
