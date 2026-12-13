@@ -72,10 +72,9 @@ def_array int M_Explode_Idx 4 0  # Tracks which sprite frame (3,2,1,0) to show
 def_var int m_loop 0       # Dedicated loop counter for marauders
 def_var string out_sprite _ # Safe sprite buffer
 
-def_var int march_cnt 0       # Frame counter for the march beat
-def_var int march_step 0      # 0..3 position in the 4-note march
-def_var int march_limit 0     # Frames between march notes (shrinks as fleet thins)
-def_var float march_f 110     # Current march note frequency
+def_var int radar_cnt 0       # Frames since the last proximity ping
+def_var int radar_limit 0     # Frames between pings (shrinks as the fleet gets lower)
+def_var int radar_f 600       # Ping pitch (rises as the fleet gets lower)
 
 def_var float frame_delay 0.05 # Dynamic sleep timer
 def_var int logic_tmp 0
@@ -352,23 +351,21 @@ def_func main
       enddo
     enddo
 
-    # --- 3b. MARCH HEARTBEAT ---
-    add_var march_cnt 1
-    set_var march_limit 10
-    set_var logic_tmp M_Hit_Count
-    mul_var logic_tmp 2
-    sub_var march_limit logic_tmp
-    set_condexp march_cnt >= march_limit
+    # --- 3b. PROXIMITY RADAR ---
+    # A rising two-tone ping driven by the fleet's altitude (not by kill count)
+    add_var radar_cnt 1
+    set_var radar_limit Marauder_Y
+    add_var radar_limit 6
+    set_condexp radar_cnt >= radar_limit
     do_if Condexp
-      set_var march_cnt 0
-      beep 70 march_f 35
-      sub_var march_f 8
-      add_var march_step 1
-      set_condexp march_step >= 4
-      do_if Condexp
-        set_var march_step 0
-        set_var march_f 110
-      enddo
+      set_var radar_cnt 0
+      # pitch = 900 - (12 * altitude)
+      set_var radar_f Marauder_Y
+      mul_var radar_f -12
+      add_var radar_f 900
+      beep 15 radar_f 18
+      add_var radar_f 310
+      beep 20 radar_f 12
     enddo
 
     # --- 4. TIMING & WIN CONDITION ---
