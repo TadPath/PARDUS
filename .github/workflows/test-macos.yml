@@ -34,16 +34,9 @@ jobs:
 
           # 4. Register PARDUS.app with LaunchServices
           /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/PARDUS.app
-          sleep 2
 
-          # 5. Test .pcs and .dove file metadata & UTI resolution
-          printf 'print("hello")\n' > /tmp/sample.pcs
-          touch /tmp/sample.dove
-          mdimport /tmp/sample.pcs /tmp/sample.dove
-          echo "--- .pcs Metadata ---"
-          mdls -name kMDItemContentType -name kMDItemContentTypeTree -name kMDItemKind /tmp/sample.pcs
-          echo "--- .dove Metadata ---"
-          mdls -name kMDItemContentType -name kMDItemKind /tmp/sample.dove
+          # 5. Query the LaunchServices database directly (what Finder uses for icons & UTIs)
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump | grep -A 15 -E "com\.tadpath\.pardus\.(pcs|dove)"
 
           # 6. Verify bundled dylib paths on compiled binaries
           otool -L /Applications/PARDUS.app/Contents/MacOS/pardclient
