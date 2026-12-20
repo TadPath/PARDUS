@@ -34,6 +34,7 @@ jobs:
 
           # 4. Register PARDUS.app with LaunchServices
           /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/PARDUS.app
+          sleep 2
 
           # 5. Test .pcs and .dove file metadata & UTI resolution
           printf 'print("hello")\n' > /tmp/sample.pcs

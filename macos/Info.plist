@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key>
@@ -29,10 +29,6 @@
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>
-            <key>CFBundleTypeExtensions</key>
-            <array>
-                <string>dove</string>
-            </array>
             <key>CFBundleTypeIconFile</key>
             <string>dove.icns</string>
             <key>CFBundleTypeName</key>
@@ -41,10 +37,47 @@
             <string>Viewer</string>
             <key>LSHandlerRank</key>
             <string>Owner</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>com.tadpath.pardus.dove</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeIconFile</key>
+            <string>pcs-file.icns</string>
+            <key>CFBundleTypeName</key>
+            <string>Pardus Command Script</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>com.tadpath.pardus.pcs</string>
+            </array>
         </dict>
     </array>
     <key>UTExportedTypeDeclarations</key>
     <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.tadpath.pardus.dove</string>
+            <key>UTTypeDescription</key>
+            <string>Pardus Compiled PCS Program</string>
+            <key>UTTypeIconFile</key>
+            <string>dove.icns</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>dove</string>
+                </array>
+            </dict>
+        </dict>
         <dict>
             <key>UTTypeIdentifier</key>
             <string>com.tadpath.pardus.pcs</string>
