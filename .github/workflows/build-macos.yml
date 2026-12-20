@@ -24,6 +24,7 @@ jobs:
 
       - name: Install build dependencies
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config libgtk-4-dev libzmq3-dev libsodium-dev libpng-dev libjpeg-dev libfontconfig-dev libpulse-dev libx11-dev dpkg-dev
 
