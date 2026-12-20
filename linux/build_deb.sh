@@ -21,11 +21,6 @@ mkdir -p "$PKG_DIR/DEBIAN" \
          "$PKG_DIR/usr/share/icons/hicolor/96x96/mimetypes" \
          "$PKG_DIR/etc/pardus"
 
-for size in 16 24 32 48 64 128 256 512; do
-    mkdir -p "$PKG_DIR/usr/share/icons/hicolor/${size}x${size}/mimetypes"
-done
-
-
 echo "==> 1. Compiling PARDUS binaries for Linux ($ARCH)..."
 GTK_CFLAGS=$(pkg-config --cflags gtk4)
 GTK_LIBS=$(pkg-config --libs gtk4)
@@ -68,9 +63,9 @@ echo "==> 3. Installing Icons, Desktop Entry, and .dove MIME Association..."
 [ -f "dove.png" ]       && cp "dove.png"       "$PKG_DIR/usr/share/icons/hicolor/96x96/mimetypes/application-x-pardus-dove.png"
 
 # Install .pcs scalable SVG and multi-size PNGs as text-x-pardus-pcs
-[ -f "pcs_logo.svg" ]   && cp "pcs_logo.svg"   "$PKG_DIR/usr/share/icons/hicolor/scalable/mimetypes/text-x-pardus-pcs.svg"
+[ -f "pcs_logo.svg" ]   && install -Dm644 "pcs_logo.svg"   "$PKG_DIR/usr/share/icons/hicolor/scalable/mimetypes/text-x-pardus-pcs.svg"
 for size in 16 24 32 48 64 128 256 512; do
-    [ -f "pcs_icon_${size}.png" ] && cp "pcs_icon_${size}.png" "$PKG_DIR/usr/share/icons/hicolor/${size}x${size}/mimetypes/text-x-pardus-pcs.png"
+    [ -f "pcs_icon_${size}.png" ] && install -Dm644 "pcs_icon_${size}.png" "$PKG_DIR/usr/share/icons/hicolor/${size}x${size}/mimetypes/text-x-pardus-pcs.png"
 done
 
 printf '%s\n' \
