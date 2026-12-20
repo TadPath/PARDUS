@@ -1,0 +1,55 @@
+name: Test PARDUS macOS Build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies via Homebrew
+        run: |
+          brew install gtk4 zeromq libsodium libpng jpeg-turbo fontconfig pkg-config dylibbundler
+
+      - name: Build PARDUS.app and PARDUS-macOS.dmg
+        run: |
+          chmod +x macos/bundle_macos.sh
+          ./macos/bundle_macos.sh
+
+      - name: Verify .dmg bundle, binaries, and .pcs UTI/icon association
+        run: |
+          # 1. Validate Info.plist syntax
+          plutil -lint build_macos/PARDUS.app/Contents/Info.plist
+
+          # 2. Mount the built .dmg and copy PARDUS.app into /Applications
+          hdiutil attach build_macos/PARDUS-macOS.dmg -mountpoint /Volumes/PARDUS -nobrowse
+          cp -R /Volumes/PARDUS/PARDUS.app /Applications/
+          hdiutil detach /Volumes/PARDUS
+
+          # 3. Verify all three icons exist inside the installed bundle
+          ls -lh /Applications/PARDUS.app/Contents/Resources/*.icns
+
+          # 4. Register PARDUS.app with LaunchServices
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/PARDUS.app
+
+          # 5. Test .pcs and .dove file metadata & UTI resolution
+          printf 'print("hello")\n' > /tmp/sample.pcs
+          touch /tmp/sample.dove
+          mdimport /tmp/sample.pcs /tmp/sample.dove
+          echo "--- .pcs Metadata ---"
+          mdls -name kMDItemContentType -name kMDItemContentTypeTree -name kMDItemKind /tmp/sample.pcs
+          echo "--- .dove Metadata ---"
+          mdls -name kMDItemContentType -name kMDItemKind /tmp/sample.dove
+
+          # 6. Verify bundled dylib paths on compiled binaries
+          otool -L /Applications/PARDUS.app/Contents/MacOS/pardclient
+          otool -L /Applications/PARDUS.app/Contents/MacOS/pcs-cli
+
+      - name: Upload PARDUS-macOS.dmg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PARDUS-macOS-arm64-tested
+          path: build_macos/PARDUS-macOS.dmg
