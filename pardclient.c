@@ -39,7 +39,7 @@
 /* distribution of resources (stop one user hogging or blocking the system)   */
 /* if that is desireable.                                                     */
 /*                                                                            */
-/* P. J. Tadrous 08.08.2019 - 13.12.26                                        */
+/* P. J. Tadrous 08.08.2019 - 18.12.26                                        */
 /******************************************************************************/
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -9047,6 +9047,17 @@ static void on_daemon_child_watch(GPid pid, gint status, gpointer user_data) {
     pump_daemon_queue();
 }
 
+static void daemon_launch_failed(const char *what, GError *error)
+{
+    char msg[256];
+
+    snprintf(msg, sizeof(msg), "%s: %s", what, error->message);
+    show_message(msg, "Daemon Error", MT_PCS_E, 0);
+    Sysval = -1;
+    if (is_xyzs_scan_active) xyzs_cmd_failures++;
+    g_error_free(error);
+}
+
 // Internal scheduler that launches commands up to the allowed NProcs cap
 static void pump_daemon_queue(void) {
  // Dynamically look up the PCS system/global variable NProcs here if possible,
@@ -9065,8 +9076,7 @@ static void pump_daemon_queue(void) {
 
    // Parse the space-separated line into an argument vector cleanly
    if (!g_shell_parse_argv(line_to_run, NULL, &argv, &error)) {
-       g_printerr("Failed to parse daemon command line: %s\n", error->message);
-       g_error_free(error);
+       daemon_launch_failed("Failed to parse daemon command line", error);
        g_free(line_to_run);
        continue; 
    }
@@ -9096,8 +9106,7 @@ static void pump_daemon_queue(void) {
        // Attach a platform-independent watch hook to the Process ID
        g_child_watch_add(pid, on_daemon_child_watch, NULL);
    } else {
-       g_printerr("Failed to execute daemon: %s\n", error->message);
-       g_error_free(error);
+       daemon_launch_failed("Failed to execute daemon", error);
        // If launch fails, do not break, let the while loop continue to cycle to
        // try the next command on the list (if there are more).
    }
@@ -20491,9 +20500,11 @@ void process_cmdstrline(char *line, int subs)
          size_t remaining = MAX_CMDLEN - current_len - 2;
 
          if(subs && !strcmp(tok, "[img]")){
-             strncat(procline, ImgFilename, remaining);
+           char *q = g_shell_quote(ImgFilename);
+           strncat(procline, q, remaining);
+           g_free(q);
          } else {
-             strncat(procline, tok, remaining);
+           strncat(procline, tok, remaining);
          }
          strcat(procline, " "); // This trailing space is trimmed below
      }
@@ -20541,7 +20552,9 @@ void process_xyzs_cmdline(char *line)
      size_t remaining = MAX_CMDLEN - current_len - 2; 
 
      if(!strcmp(tok, "[img]")) {
-         strncat(procline, ImgFilename, remaining);
+       char *q = g_shell_quote(ImgFilename);
+       strncat(procline, q, remaining);
+       g_free(q);
      } else {
          strncat(procline, tok, remaining);
      }
@@ -23923,7 +23936,7 @@ int fourier_check(TokenizedLine *tline, char *errmsg)
  const char *cmd_name = tline->args[0].raw_text;
 
  // 1. Read all arguments in the line and check basic validity boundaries
- if(pcs_argc_check(argcount, 7, 9, 0, cmd_name, errmsg)) return 1;
+ if(pcs_argc_check(argcount, 7, 9,-1, cmd_name, errmsg)) return 1;
 
  // Extract our pre-tokenised nodes using synchronized zero-based array layout positions
  PCS_Argument *action_arg  = &tline->args[1]; // <action>
@@ -24093,7 +24106,7 @@ int cmath_var_check(TokenizedLine *tline, char *errmsg, bool is_array)
  const char *cmd_name = tline->args[0].raw_text; // Use the pre-extracted command keyword
 
  // 1. Read all arguments in the line and check basic validity boundaries
- if(pcs_argc_check(argcount, 4, 6, 0, cmd_name, errmsg)) return 1;
+ if(pcs_argc_check(argcount, 4, 6,-1, cmd_name, errmsg)) return 1;
 
  // Extract our pre-tokenised nodes using our synchronized zero-based array layout positions
  PCS_Argument *rec_re_arg  = &tline->args[1]; // <rec_re>
@@ -24261,17 +24274,17 @@ int math_var_check(TokenizedLine *tline, char *errmsg, bool is_array)
  // Check <varname> exists and is evaluatable to read its data type into 'vtype1'
  if (vv_verify_eval(receptor_arg->raw_text, cmd_name, errmsg, &fval, &ival, &vtype1, cptr)) return 1;
 
- // Check <varname> can be indexed from its parsed name string without errors
- if(var_index(receptor_arg->raw_text, &vidx, &write_idx)){
-    snprintf(errmsg,ERRMSG_LEN, "%s: %s is not an accessible user defined variable.", cmd_name, receptor_arg->raw_text);
-    return 1;
-   }
-   
  // If it targets a protected system object, abort immediately
  if(Varval_nature == VVNAT_SYSTEM){ 
    snprintf(errmsg,ERRMSG_LEN, "%s: %s is not a user-defined variable.", cmd_name, receptor_arg->raw_text);
    return 1;
   }
+
+ // Check <varname> can be indexed from its parsed name string without errors
+ if(var_index(receptor_arg->raw_text, &vidx, &write_idx)){
+    snprintf(errmsg,ERRMSG_LEN, "%s: %s is not an accessible user defined variable.", cmd_name, receptor_arg->raw_text);
+    return 1;
+   }
   
  // If it is a string container, verify it can be contextually cast into a valid
  // number representation unless we are dealing with strings - string arrays are
@@ -25499,6 +25512,12 @@ int common_var_check(TokenizedLine *tline, char *errmsg)
  // Check <varname> exists and is evaluatable to extract its base layout data type into 'vtype'
  if (vv_verify_eval(receptor_arg->raw_text, cmd_name, errmsg, &fval, &ival, &vtype, cptr)) return 1;
 
+ // SYSTEM SECURITY GATE: If the receptor targets a protected system object, abort immediately!
+ if(Varval_nature == VVNAT_SYSTEM) {
+   snprintf(errmsg,ERRMSG_LEN, "%s: %s is not a user-defined variable.", cmd_name, receptor_arg->raw_text);
+   return 1;
+ }
+
  // Check <varname> can be indexed from its parsed text name properties without errors
  vi_res = var_index(receptor_arg->raw_text, &vidx, &write_idx);
  if (vi_res != 0) {
@@ -25506,11 +25525,7 @@ int common_var_check(TokenizedLine *tline, char *errmsg)
      return 1; 
  }
  
- // SYSTEM SECURITY GATE: If the receptor targets a protected system object, abort immediately!
- if(Varval_nature == VVNAT_SYSTEM) {
-   snprintf(errmsg,ERRMSG_LEN, "%s: %s is not a user-defined variable.", cmd_name, receptor_arg->raw_text);
-   return 1;
- }
+
 
  // =========================================================================
  // 3. DONOR VALIDATION (RVALUE SOURCE GATES)
@@ -26731,9 +26746,12 @@ int goto_check(PCS_Program *prog, unsigned int *linenum, char *errmsg)
         break;
       }
     if(vtype != VDT_STR){
-      snprintf(errmsg, ERRMSG_LEN, "Proposed goto label '%s' cannot be evaluated to a string.", tline->args[1].raw_text);
-      returnvalue = PCHK_E_SYNTAX;
-      break;
+      // If the variable was not of string type, cast it into a string
+      switch(vtype){
+        case VDT_INT:   snprintf(cptr1,CPTRLEN,"%"PRId32,ival); break;
+        case VDT_FLOAT: snprintf(cptr1,CPTRLEN,"%.9g",fval);   break;
+        default: break;
+       }
      }
     // Check if cptr1 - the resolved proposed label - is on the list
     if(goto_undefined(cptr1)){
@@ -26859,9 +26877,12 @@ int func_check(PCS_Program *prog, unsigned int *linenum, char *errmsg)
         break;
     }
     if (vtype != VDT_STR) {
-      snprintf(errmsg, ERRMSG_LEN, "Proposed function '%s' cannot be evaluated to a string.", tline->args[1].raw_text);
-      returnvalue = PCHK_E_SYNTAX;
-      break;
+      // If the variable was not of string type, cast it into a string
+      switch(vtype){
+        case VDT_INT:   snprintf(cptr1,CPTRLEN,"%"PRId32,ival); break;
+        case VDT_FLOAT: snprintf(cptr1,CPTRLEN,"%.9g",fval);   break;
+        default: break;
+       }
     }
     // Check if cptr1 - the resolved proposed function - is on the list
     if (func_undefined(cptr1)) {
@@ -29840,6 +29861,35 @@ static void write_tokenized_line_to_pcs(FILE *fp, const TokenizedLine *tline)
     fputc('\n', fp);
 }
 
+#define INDENT_STEP 2
+
+static void write_indented_line(FILE *fp, const TokenizedLine *tline, int *indent)
+{
+    switch (tline->op) {
+    case OP_ENDLOOP:
+    case OP_ENDDO:
+    case OP_RETURN:   *indent -= INDENT_STEP; break;
+    case OP_DEF_FUNC: *indent = 0;            break;
+    default: break;
+    }
+    if (*indent < 0) *indent = 0;
+
+    int spaces = *indent;
+    if (tline->op == OP_ELSE && spaces >= INDENT_STEP)
+        spaces -= INDENT_STEP;   // this line only
+
+    if (tline->argcount > 0)
+        fprintf(fp, "%*s", spaces, "");
+    write_tokenized_line_to_pcs(fp, tline);
+
+    switch (tline->op) {
+    case OP_LOOP_WHILE:
+    case OP_DO_IF:
+    case OP_DEF_FUNC: *indent += INDENT_STEP; break;
+    default: break;
+    }
+}
+
 int decompile_program_to_pcs(const PCS_Program *prog, const char *out_pcs,
                              bool is_library, uint32_t ndefs, char *errmsg)
 // Decompiles a loaded .dove (is_library == false) or .pcl (is_library == true)
@@ -29858,6 +29908,7 @@ int decompile_program_to_pcs(const PCS_Program *prog, const char *out_pcs,
     }
 
     unsigned int current_line = 1;
+    int indent = 0;
 
     if (is_library) {
         // .pcl files strip header, main(), and exit() when archived; restore a valid skeleton
@@ -29871,7 +29922,7 @@ int decompile_program_to_pcs(const PCS_Program *prog, const char *out_pcs,
                 fputc('\n', fp);
                 current_line++;
             }
-            write_tokenized_line_to_pcs(fp, tline);
+            write_indented_line(fp, tline, &indent);
             current_line++;
         }
 
@@ -29886,7 +29937,7 @@ int decompile_program_to_pcs(const PCS_Program *prog, const char *out_pcs,
                 fputc('\n', fp);
                 current_line++;
             }
-            write_tokenized_line_to_pcs(fp, tline);
+            write_indented_line(fp, tline, &indent);
             current_line++;
         }
 
@@ -29907,7 +29958,7 @@ int decompile_program_to_pcs(const PCS_Program *prog, const char *out_pcs,
                         tline->args[0].raw_text,
                         tline->raw_path ? tline->raw_path : tline->args[1].raw_text);
             } else {
-                write_tokenized_line_to_pcs(fp, tline);
+                write_indented_line(fp, tline, &indent);
             }
             current_line++;
         }
@@ -32553,7 +32604,7 @@ int link_aot_flow_control(PCS_Program *prog,unsigned int *linenum, char *errmsg)
         // FIXED: Passed array row index 'i' into your structural map
         if(if_new(*linenum, i) != INE_SUCCESS){
           returnvalue = PCHK_E_SYNTAX; 
-          snprintf(errmsg, ERRMSG_LEN, "Failed to allocate 'do_if' %u.", if_counter);
+          snprintf(errmsg, ERRMSG_LEN, "Failed to allocate 'do_if' %d.", if_counter);
           break;
          }
         // Check the VARVAL can be evaluated as a true or false segnal
@@ -33091,8 +33142,11 @@ int script_check(PCS_Program *prog,unsigned int *linenum, char *errmsg)
 
      case OP_ADD_LIB: // Local command
       // add_lib <lib_file>
-      if(pcs_argc_check(argcount, 2, 2, 0, tline->args[0].raw_text, errmsg))
-                                       { returnvalue = PCHK_E_SYNTAX; break; }
+      if(argcount < 2){ // File path may have spaces to we only check if < 2
+        returnvalue = PCHK_E_SYNTAX; 
+        snprintf(errmsg, ERRMSG_LEN, "Too few arguments for %s.", tline->args[0].raw_text);
+        break;
+       }
       if(pcs_string_check(tline->raw_path, tline->args[0].raw_text, cptr1, errmsg, 0,0,0)){
          returnvalue = PCHK_E_SYNTAX; break;
         }
@@ -33164,8 +33218,11 @@ int script_check(PCS_Program *prog,unsigned int *linenum, char *errmsg)
 
      case OP_PREVIEW_DRAW_FILE:  // Local command // New
         // preview_draw_file <file_path>
-        if(pcs_argc_check(argcount, 2, 2, 0, tline->args[0].raw_text, errmsg))
-                                         { returnvalue = PCHK_E_SYNTAX; break; }
+        if(argcount < 2){ // File path may have spaces to we only check if < 2
+          returnvalue = PCHK_E_SYNTAX; 
+          snprintf(errmsg, ERRMSG_LEN, "Too few arguments for %s.", tline->args[0].raw_text);
+          break;
+         }
         if(pcs_string_check(tline->raw_path, tline->args[0].raw_text, cptr1, errmsg, 0,0,1)){
            returnvalue = PCHK_E_SYNTAX; break;
           }
@@ -33176,8 +33233,11 @@ int script_check(PCS_Program *prog,unsigned int *linenum, char *errmsg)
 
      case OP_PREVIEW_DRAW_SAVE:  // Local command // New
         // preview_draw_save <file_path>
-        if(pcs_argc_check(argcount, 2, 2, 0, tline->args[0].raw_text, errmsg))
-                                         { returnvalue = PCHK_E_SYNTAX; break; }
+        if(argcount < 2){ // File path may have spaces to we only check if < 2
+          returnvalue = PCHK_E_SYNTAX; 
+          snprintf(errmsg, ERRMSG_LEN, "Too few arguments for %s.", tline->args[0].raw_text);
+          break;
+         }
         if(pcs_string_check(tline->raw_path, tline->args[0].raw_text, cptr1, errmsg, 0,0,1)){
            returnvalue = PCHK_E_SYNTAX; break;
           }
@@ -33436,7 +33496,7 @@ int script_check(PCS_Program *prog,unsigned int *linenum, char *errmsg)
       if(pcs_float_check(tline->args[0].raw_text,tline->args[2].raw_text,errmsg, &fval))
                                          { returnvalue = PCHK_E_SYNTAX; break; }
        if(argcount == 4){
-        // Ensure <amplitude_percent> can be evaluated to an integer between 0 and 100 inclusive
+        // Ensure <amplitude_percent> can be evaluated to an integer between >= 0
         if(pcs_int_check(tline->args[0].raw_text,tline->args[3].raw_text, errmsg, &i32,PCS_IGTEQ,0))
                                        { returnvalue = PCHK_E_SYNTAX; break; }
        }
@@ -34508,8 +34568,11 @@ int script_check(PCS_Program *prog,unsigned int *linenum, char *errmsg)
      case OP_PRV_CDF_USE: // New
         // prv_cdf_use <ON|OFF|image_file> 
         if(no_camera(&returnvalue,tline->args[0].raw_text,errmsg)) break;
-        if(pcs_argc_check(argcount, 2, 2, 0, tline->args[0].raw_text, errmsg))
-                                         { returnvalue = PCHK_E_SYNTAX; break; }
+        if(argcount < 2){ // File path may have spaces to we only check if < 2
+          returnvalue = PCHK_E_SYNTAX; 
+          snprintf(errmsg, ERRMSG_LEN, "Too few arguments for %s.", tline->args[0].raw_text);
+          break;
+         }
 
         switch(switch_string(tline->raw_path)){
          case SWS_ON: break;   // These two options will work even if 'fname' is
@@ -34531,8 +34594,11 @@ int script_check(PCS_Program *prog,unsigned int *linenum, char *errmsg)
      case OP_PRV_MASK_USE: // New
         // prv_mask_use <ON|OFF|image_file> 
         if(no_camera(&returnvalue,tline->args[0].raw_text,errmsg)) break;
-        if(pcs_argc_check(argcount, 2, 2, 0, tline->args[0].raw_text, errmsg))
-                                         { returnvalue = PCHK_E_SYNTAX; break; }
+        if(argcount < 2){ // File path may have spaces to we only check if < 2
+          returnvalue = PCHK_E_SYNTAX; 
+          snprintf(errmsg, ERRMSG_LEN, "Too few arguments for %s.", tline->args[0].raw_text);
+          break;
+         }
         switch(switch_string(tline->raw_path)){
          case SWS_ON: break;   // These two options will work even if 'fname' is
          case SWS_OFF: break;  // a string variable but not the other options.
@@ -34554,8 +34620,11 @@ int script_check(PCS_Program *prog,unsigned int *linenum, char *errmsg)
      case OP_PRV_MDF_SET: // New
         // prv_mdf_set <image_file> 
         if(no_camera(&returnvalue,tline->args[0].raw_text,errmsg)) break;
-        if(pcs_argc_check(argcount, 2, 2, 0, tline->args[0].raw_text, errmsg))
-                                         { returnvalue = PCHK_E_SYNTAX; break; }
+        if(argcount < 2){ // File path may have spaces to we only check if < 2
+          returnvalue = PCHK_E_SYNTAX; 
+          snprintf(errmsg, ERRMSG_LEN, "Too few arguments for %s.", tline->args[0].raw_text);
+          break;
+         }
         if(pcs_string_check(tline->raw_path, tline->args[0].raw_text, cptr1, errmsg, 0,0,0)){
           returnvalue = PCHK_E_SYNTAX; goto end_check;
          }
@@ -34566,8 +34635,11 @@ int script_check(PCS_Program *prog,unsigned int *linenum, char *errmsg)
      case OP_PRV_MFF_SET: // New
         // prv_mff_set <image_file> 
         if(no_camera(&returnvalue,tline->args[0].raw_text,errmsg)) break;
-        if(pcs_argc_check(argcount, 2, 2, 0, tline->args[0].raw_text, errmsg))
-                                         { returnvalue = PCHK_E_SYNTAX; break; }
+        if(argcount < 2){ // File path may have spaces to we only check if < 2
+          returnvalue = PCHK_E_SYNTAX; 
+          snprintf(errmsg, ERRMSG_LEN, "Too few arguments for %s.", tline->args[0].raw_text);
+          break;
+         }
         if(pcs_string_check(tline->raw_path, tline->args[0].raw_text, cptr1, errmsg, 0,0,0)){
           returnvalue = PCHK_E_SYNTAX; goto end_check;
          }
@@ -34726,8 +34798,11 @@ int script_check(PCS_Program *prog,unsigned int *linenum, char *errmsg)
      case OP_FF_CORRECTION: // Ported
         // ff_correction <OFF|ON|image_file> 
         if(no_camera(&returnvalue,tline->args[0].raw_text,errmsg)) break;
-        if(pcs_argc_check(argcount, 2, 2, 0, tline->args[0].raw_text, errmsg))
-                                         { returnvalue = PCHK_E_SYNTAX; break; }
+        if(argcount < 2){ // File path may have spaces to we only check if < 2
+          returnvalue = PCHK_E_SYNTAX; 
+          snprintf(errmsg, ERRMSG_LEN, "Too few arguments for %s.", tline->args[0].raw_text);
+          break;
+         }
         switch(switch_string(tline->raw_path)){
          case SWS_ON: break;   // These two options will work even if 'fname' is
          case SWS_OFF: break;  // a string variable but not the other options.
@@ -34747,8 +34822,11 @@ int script_check(PCS_Program *prog,unsigned int *linenum, char *errmsg)
      case OP_DF_CORRECTION: // Ported
         // df_correction <OFF|ON|image_file> 
         if(no_camera(&returnvalue,tline->args[0].raw_text,errmsg)) break;
-        if(pcs_argc_check(argcount, 2, 2, 0, tline->args[0].raw_text, errmsg))
-                                         { returnvalue = PCHK_E_SYNTAX; break; }
+        if(argcount < 2){ // File path may have spaces to we only check if < 2
+          returnvalue = PCHK_E_SYNTAX; 
+          snprintf(errmsg, ERRMSG_LEN, "Too few arguments for %s.", tline->args[0].raw_text);
+          break;
+         }
         switch(switch_string(tline->raw_path)){
         case SWS_ON: break;
         case SWS_OFF: break;
@@ -34768,8 +34846,11 @@ int script_check(PCS_Program *prog,unsigned int *linenum, char *errmsg)
      case OP_CORRECTIONS_MASK: // Ported
         // corrections_mask <OFF|ON|image_file> 
         if(no_camera(&returnvalue,tline->args[0].raw_text,errmsg)) break;
-        if(pcs_argc_check(argcount, 2, 2, 0, tline->args[0].raw_text, errmsg))
-                                         { returnvalue = PCHK_E_SYNTAX; break; }
+        if(argcount < 2){ // File path may have spaces to we only check if < 2
+          returnvalue = PCHK_E_SYNTAX; 
+          snprintf(errmsg, ERRMSG_LEN, "Too few arguments for %s.", tline->args[0].raw_text);
+          break;
+         }
 
         switch(switch_string(tline->raw_path)){
         case SWS_ON: break;
@@ -34819,15 +34900,21 @@ int script_check(PCS_Program *prog,unsigned int *linenum, char *errmsg)
      case OP_SAVE_ROOT: // Ported
         // save_root <image_name_root>
         if(no_camera(&returnvalue,tline->args[0].raw_text,errmsg)) break;
-        if(pcs_argc_check(argcount, 2, 2, 0, tline->args[0].raw_text, errmsg))
-                                         { returnvalue = PCHK_E_SYNTAX; break; }
+        if(argcount < 2){ // File path may have spaces to we only check if < 2
+          returnvalue = PCHK_E_SYNTAX; 
+          snprintf(errmsg, ERRMSG_LEN, "Too few arguments for %s.", tline->args[0].raw_text);
+          break;
+         }
         s_saveroot_set = 1;
      break;
 
      case OP_PREVIEW_FILE:  // Local command // New
         // preview_file <file_path>
-        if(pcs_argc_check(argcount, 2, 2, 0, tline->args[0].raw_text, errmsg))
-                                         { returnvalue = PCHK_E_SYNTAX; break; }
+        if(argcount < 2){ // File path may have spaces to we only check if < 2
+          returnvalue = PCHK_E_SYNTAX; 
+          snprintf(errmsg, ERRMSG_LEN, "Too few arguments for %s.", tline->args[0].raw_text);
+          break;
+         }
         if(pcs_string_check(tline->raw_path, tline->args[0].raw_text, cptr1, errmsg, 0,0,0)){
            returnvalue = PCHK_E_SYNTAX; break;
           }
@@ -34900,15 +34987,21 @@ int script_check(PCS_Program *prog,unsigned int *linenum, char *errmsg)
 
      case OP_CLI_PATH: // New
         // cli_path <cli_image_root_full_save_path>
-        if(pcs_argc_check(argcount, 2, 2, 0, tline->args[0].raw_text, errmsg))
-                                         { returnvalue = PCHK_E_SYNTAX; break; }
+        if(argcount < 2){ // File path may have spaces to we only check if < 2
+          returnvalue = PCHK_E_SYNTAX; 
+          snprintf(errmsg, ERRMSG_LEN, "Too few arguments for %s.", tline->args[0].raw_text);
+          break;
+         }
      break;
 
      case OP_SAVE_PATH: // Ported
         // save_path <image_full_save_path>
         if(no_camera(&returnvalue,tline->args[0].raw_text,errmsg)) break;
-        if(pcs_argc_check(argcount, 2, 2, 0, tline->args[0].raw_text, errmsg))
-                                         { returnvalue = PCHK_E_SYNTAX; break; }
+        if(argcount < 2){ // File path may have spaces to we only check if < 2
+          returnvalue = PCHK_E_SYNTAX; 
+          snprintf(errmsg, ERRMSG_LEN, "Too few arguments for %s.", tline->args[0].raw_text);
+          break;
+         }
         // fname is the file name +/- full path - it is difficult to check this
         // for full compatibility with allowed file names across all OS so this
         // will be left to the user.
@@ -35108,7 +35201,7 @@ int script_check(PCS_Program *prog,unsigned int *linenum, char *errmsg)
         // FIXED: Passed array row index 'i' into your structural map
         if(if_new(*linenum, i) != INE_SUCCESS){
           returnvalue = PCHK_E_SYNTAX; 
-          snprintf(errmsg, ERRMSG_LEN, "Failed to allocate 'do_if' %u.", if_counter);
+          snprintf(errmsg, ERRMSG_LEN, "Failed to allocate 'do_if' %d.", if_counter);
           break;
          }
         // Check the VARVAL can be evaluated as a true or false segnal
@@ -36511,8 +36604,11 @@ int script_check(PCS_Program *prog,unsigned int *linenum, char *errmsg)
 
      case OP_PRINT_FILE:  // Local command // New
         // print_file <exclusive?> <file_path>
-        if(pcs_argc_check(argcount, 3, 3, 0, tline->args[0].raw_text, errmsg))
-                                         { returnvalue = PCHK_E_SYNTAX; break; }
+        if(argcount < 3){ // File path may have spaces to we only check if < 3
+          returnvalue = PCHK_E_SYNTAX; 
+          snprintf(errmsg, ERRMSG_LEN, "Too few arguments for %s.", tline->args[0].raw_text);
+          break;
+         }
 
         // Check the <exclusive?> value 
         // AUDIT FIX 28: this read argstr1, a local buffer that nothing in
@@ -40251,12 +40347,24 @@ int script_run(PCS_Program *prog, unsigned int *linenum, char *errmsg, void (*sr
               if (vi_res > 1) { print_vi_err(vi_res, errmsg, tline->args[1].raw_text, arr_w_idx); returnvalue = PRUN_ERROR; break; }
               
               char target_func_name[MAX_ARGLEN+1];
-              if (vi_res == 0 && Varlist[v_slot].Type == VDT_STR) {
-                  snprintf(target_func_name, sizeof(target_func_name), "%s", Varlist[v_slot].Str[arr_w_idx]);
-              } else {
-                  snprintf(target_func_name, sizeof(target_func_name), "%s", tline->args[1].raw_text);
-              }
-              
+              if (vi_res == 0){
+                // If the variable was not of string type, cast it into a string
+                switch(Varlist[v_slot].Type){
+                  case VDT_STR:
+                    snprintf(target_func_name, sizeof(target_func_name), "%s", Varlist[v_slot].Str[arr_w_idx]);
+                  break;
+                  case VDT_INT:
+                    snprintf(target_func_name, sizeof(target_func_name),"%"PRId32,Varlist[v_slot].Ival[arr_w_idx]);
+                  break;
+                  case VDT_FLOAT: 
+                    snprintf(target_func_name, sizeof(target_func_name),"%.9g",Varlist[v_slot].Fval[arr_w_idx]);
+                  break;
+                  default: 
+                   snprintf(target_func_name, sizeof(target_func_name), "%s", tline->args[1].raw_text);
+                  break;
+                 }
+              } else snprintf(target_func_name, sizeof(target_func_name), "%s", tline->args[1].raw_text);
+             
               vidx = func_index(target_func_name);
               if (vidx == (NFuncs + 1)) {
                   returnvalue = PRUN_ERROR;
@@ -40336,11 +40444,23 @@ int script_run(PCS_Program *prog, unsigned int *linenum, char *errmsg, void (*sr
             if (vi_res > 1) { print_vi_err(vi_res, errmsg, tline->args[1].raw_text, arr_w_idx); returnvalue = PRUN_ERROR; break; }
             
             char target_label_name[MAX_ARGLEN+1];
-            if (vi_res == 0 && Varlist[v_slot].Type == VDT_STR) {
-                snprintf(target_label_name, sizeof(target_label_name), "%s", Varlist[v_slot].Str[arr_w_idx]);
-            } else {
-                snprintf(target_label_name, sizeof(target_label_name), "%s", tline->args[1].raw_text);
-            }
+            if (vi_res == 0){
+              // If the variable was not of string type, cast it into a string
+              switch(Varlist[v_slot].Type){
+                case VDT_STR:
+                  snprintf(target_label_name, sizeof(target_label_name), "%s", Varlist[v_slot].Str[arr_w_idx]);
+                break;
+                case VDT_INT:
+                  snprintf(target_label_name, sizeof(target_label_name),"%"PRId32,Varlist[v_slot].Ival[arr_w_idx]);
+                break;
+                case VDT_FLOAT: 
+                  snprintf(target_label_name, sizeof(target_label_name),"%.9g",Varlist[v_slot].Fval[arr_w_idx]);
+                break;
+                default: 
+                 snprintf(target_label_name, sizeof(target_label_name), "%s", tline->args[1].raw_text);
+                break;
+               }
+            } else snprintf(target_label_name, sizeof(target_label_name), "%s", tline->args[1].raw_text);
 
             vidx = goto_index(target_label_name); 
             if (vidx == (NGotos + 1)) {
@@ -41788,8 +41908,11 @@ int script_run(PCS_Program *prog, unsigned int *linenum, char *errmsg, void (*sr
      case OP_FPUT_VAR:       // Local command // New
        // fput_var <varname> <append?> <file_path>
        // Matrix: args[0]=cmd, args[1]=<varname>, args[2]=<append?>, args[3]=<file_path>
-       if(pcs_argc_check(argcount, 4, 4, 0, tline->args[0].raw_text, errmsg))
-                                            { returnvalue = PRUN_ERROR; break; }
+        if(argcount < 4){ // File path may have spaces to we only check if < 4
+          returnvalue = PCHK_E_SYNTAX; 
+          snprintf(errmsg, ERRMSG_LEN, "Too few arguments for %s.", tline->args[0].raw_text);
+          break;
+         }
        
        if(pcs_string_check(tline->raw_path, tline->args[0].raw_text, resolved_path, errmsg, 0, 0, 0)){
          returnvalue = PRUN_ERROR; break;
@@ -41823,8 +41946,11 @@ int script_run(PCS_Program *prog, unsigned int *linenum, char *errmsg, void (*sr
      case OP_FSET_VAR:       // Local command // New
        // fset_var <varname> <skip> <file_path>
        // Matrix: args[0]=cmd, args[1]=<varname>, args[2]=<skip>, args[3]=<file_path>
-       if(pcs_argc_check(argcount, 4, 4, 0, tline->args[0].raw_text, errmsg))
-                                            { returnvalue = PRUN_ERROR; break; }
+        if(argcount < 4){ // File path may have spaces to we only check if < 4
+          returnvalue = PCHK_E_SYNTAX; 
+          snprintf(errmsg, ERRMSG_LEN, "Too few arguments for %s.", tline->args[0].raw_text);
+          break;
+         }
                                             
        if(pcs_string_check(tline->raw_path, tline->args[0].raw_text, resolved_path, errmsg, 0, 0, 0)){
          returnvalue = PRUN_ERROR; break;

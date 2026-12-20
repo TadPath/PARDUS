@@ -21,6 +21,11 @@ mkdir -p "$PKG_DIR/DEBIAN" \
          "$PKG_DIR/usr/share/icons/hicolor/96x96/mimetypes" \
          "$PKG_DIR/etc/pardus"
 
+for size in 16 24 32 48 64 128 256 512; do
+    mkdir -p "$PKG_DIR/usr/share/icons/hicolor/${size}x${size}/mimetypes"
+done
+
+
 echo "==> 1. Compiling PARDUS binaries for Linux ($ARCH)..."
 GTK_CFLAGS=$(pkg-config --cflags gtk4)
 GTK_LIBS=$(pkg-config --libs gtk4)
@@ -62,6 +67,12 @@ echo "==> 3. Installing Icons, Desktop Entry, and .dove MIME Association..."
 [ -f "pardclient.png" ] && cp "pardclient.png" "$PKG_DIR/usr/share/icons/hicolor/48x48/apps/pardus.png"
 [ -f "dove.png" ]       && cp "dove.png"       "$PKG_DIR/usr/share/icons/hicolor/96x96/mimetypes/application-x-pardus-dove.png"
 
+# Install .pcs scalable SVG and multi-size PNGs as text-x-pardus-pcs
+[ -f "pcs_logo.svg" ]   && cp "pcs_logo.svg"   "$PKG_DIR/usr/share/icons/hicolor/scalable/mimetypes/text-x-pardus-pcs.svg"
+for size in 16 24 32 48 64 128 256 512; do
+    [ -f "pcs_icon_${size}.png" ] && cp "pcs_icon_${size}.png" "$PKG_DIR/usr/share/icons/hicolor/${size}x${size}/mimetypes/text-x-pardus-pcs.png"
+done
+
 printf '%s\n' \
   '[Desktop Entry]' \
   'Type=Application' \
@@ -95,6 +106,19 @@ printf '%s\n' \
   '  </mime-type>' \
   '</mime-info>' \
   > "$PKG_DIR/usr/share/mime/packages/application-x-pardus-dove.xml"
+
+printf '%s\n' \
+  '<?xml version="1.0" encoding="UTF-8"?>' \
+  '<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">' \
+  '  <mime-type type="text/x-pardus-pcs">' \
+  '    <comment>Pardus Command Script</comment>' \
+  '    <sub-class-of type="text/plain"/>' \
+  '    <glob pattern="*.pcs"/>' \
+  '    <icon name="text-x-pardus-pcs"/>' \
+  '  </mime-type>' \
+  '</mime-info>' \
+  > "$PKG_DIR/usr/share/mime/packages/text-x-pardus-pcs.xml"
+
 
 echo "==> 4. Creating DEBIAN metadata and conffiles..."
 INSTALLED_KB=$(du -sk "$PKG_DIR" | cut -f1)

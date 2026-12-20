@@ -11,7 +11,7 @@
 - **Whitespace:** Spaces between arguments are collapsed. Use system variable `Space` or `cat_char 32` for explicit formatting.
 
 ## Control Flow & Logic
-- **First-Class Control Flow:** `goto` and `call_func` accept variables.
+- **Computed Control Flow:** `goto` and `call_func` accept variables.
 - **Non-Local Jumps:** `goto` can jump across function boundaries for "Panic Exits" or recovery points.
 - **Recursive Functions:** `call_func` supports deep recursion.
 - **Branching:** `set_condexp <varval1> <op> <varval2>` takes exactly 3 arguments (no inline math) and writes `0` or `1` to `Condexp`. Use `do_if Condexp` or `loop_while Condexp` to branch.

@@ -66,6 +66,14 @@ make_icns() {
 [ -f "pardclient.png" ] && make_icns "pardclient.png" "$RESOURCES/pardus.icns"
 [ -f "dove.png" ]       && make_icns "dove.png"       "$RESOURCES/dove.icns"
 
+# Either copy your pre-built pcs-file.icns OR generate it from pcs_icon_1024.png:
+if [ -f "pcs-file.icns" ]; then
+    cp "pcs-file.icns" "$RESOURCES/pcs-file.icns"
+elif [ -f "pcs_icon_1024.png" ]; then
+    make_icns "pcs_icon_1024.png" "$RESOURCES/pcs-file.icns"
+fi
+
+
 echo "==> 3. Bundling Homebrew shared libraries (.dylib) into Contents/Frameworks..."
 BREW_PREFIX="$(brew --prefix)"
 BREW_LIB="$BREW_PREFIX/lib"

@@ -2,7 +2,7 @@ The PCS Programming Language
 
 by Dr. Paul J. Tadrous
 
-27.02.2020 - 13.12.2026
+27.02.2020 - 18.12.2026
 
 # Introduction
 
@@ -14,7 +14,7 @@ In speech, PCS is pronounced either as the distinct letters 'P-C-S' or as the wo
 
 The source code for programs written in PCS called ‘scripts’ and they are written in plain text files which are conventionally given the extension .pcs. This extension is not a strict requirement of the language specification but programs that use pcs files (such as pardclient, discussed below) may have file load filters that only look for, or allow the drag-drop loading of, files with a .pcs extension. The use of the .pcs extension here is context specific and should not be confused with other kinds of '.pcs' files such as those used for embroidery machines or video games.
 
-PCS is a compiled language. The source code is first compiled into a binary executable form by the cross-platform pardclient program before it runs the program. This allows programs to run at high speed compared to an interpreted language. These compiled executable versions of PCS source code programs can be saved to disc as ***D***irect ***O***bject ***V***alue ***E***xecutable files which are given the extension .dove to differentiate them from the .pcs source code files. The pardclient program can read .dove files and execute them directly without having to check and compile them first (since dove programs, as they are called, have already been checked and compiled prior to saving) and so it is quicker to load and run dove programs than the native .pcs source files they were originally compiled from. Also, dove files are complete static builds meaning any library or header file information in baked into them so you can run a .dove file without having to worry about whether you have the required header files or library files available or on your path, making .dove files the ultimate portable PCS format. Unlike the platform-specific executables of Windows, Linux or macOS, PCS dove programs are also cross-platform compatible because they are run by the pardclient and not directly by the OS. There is another type of compiled file - the .pcl file for libraries - but these will be discussed in a dedicated section of this manual.
+PCS is a compiled language. The source code is first compiled by the cross-platform pardclient program into a checked, platform-independent binary (op-code) form before it runs the program; this compiled form is executed by the PARDUS run-time engine rather than directly by the operating system as native machine code. This allows programs to run at high speed compared to a language that is interpreted directly from source text. These compiled executable versions of PCS source code programs can be saved to disc as ***D***irect ***O***bject ***V***alue ***E***xecutable files which are given the extension .dove to differentiate them from the .pcs source code files. The pardclient program can read .dove files and execute them directly without having to check and compile them first (since dove programs, as they are called, have already been checked and compiled prior to saving) and so it is quicker to load and run dove programs than the native .pcs source files they were originally compiled from. Also, dove files are complete statically linked builds, meaning any library or header file information is baked into them so you can run a .dove file without having to worry about whether you have the required header files or library files available or on your path, making .dove files the ultimate portable PCS format. Unlike the platform-specific executables of Windows, Linux or macOS, PCS dove programs are also cross-platform compatible because they are run by the pardclient and not directly by the OS. There is another type of compiled file - the .pcl file for libraries - but these will be discussed in a dedicated section of this manual.
 
 Tasks for the robot and its sensors may be written directly into a .pcs text file by a human programmer. However, it is envisioned that intermediate computer programs might also create properly formatted .pcs files to facilitate more complex tasks by presenting the user with an intuitive graphical interface or a higher level scripting language. This includes, but is not limited to, the use of AI coding agents. At the time of writing the only such non-AI ‘PCS-helper’ tools that exist are those incorporated into the pardclient program and they translate GUI actions into PCS commands to provide a partial GUI interface to control a PARDUS robot. However the language was designed to have several 'AI-friendly' features to enable AI coding agents to efficiently learn and code in PCS. See the dedicated chapter in this manual for a summary of those features (PCS and AI Coding Agents).
 
@@ -174,7 +174,7 @@ The general rules for white space in a script are these:
 
 ### Argument Length and Unicode Limits
 
-The compiler and run-time engine enforces a limit on the maximum size of any single argument. This is governed by the MAX_ARGLEN value in the source code, which is currently 64 bytes.
+The compiler and run-time engine enforces a limit on the maximum size of any single argument. This is governed by the MAX_ARGLEN value in the source code, which is currently 65 bytes.
 
 Certain commands (such as #include or preview_file) that handle file names or directory paths allow for longer arguments up to SCNFNAME_MAX bytes. The value of SCNFNAME_MAX is determined by the Operating System's maximum path length at the time of compilation of the pardclient program. On MS Windows, this is typically 259 bytes. On Linux/Unix systems, this is typically 4095 bytes. See specific commands for when these exceptional limits apply.
 
@@ -184,7 +184,7 @@ Certain commands (such as #include or preview_file) that handle file names or di
 
 **Note**: Just because an argument is generally limited to MAX_ARGLEN bytes, does not mean that every argument can be that long. For example some arguments that specify the name of an actuator (using def_actuator) or the custom name of a limit switch (act_set) may be limited to fewer characters (31 printable bytes in the two examples mentioned) so be guided by the details of the command descriptions in this manual.
 
-**Note**: Because indexed arrays must not contain white space, they are treated as a single argument. This allows for powerful nested dereferencing, such as:
+**Note**: Because indexed arrays must not contain white space, they are treated as a single argument. This allows for powerful nested indexing, such as:
 
 MyArray[MyIndexList[MyIndex]]
 
@@ -200,7 +200,7 @@ and this will result in a Syntax Error because the closing brackets were lost du
 
 **Note**: At each stage, the run-time engine will attempt to perform the script action. If a fatal error is encountered (such as a syntax error caused by truncation), the run-time engine will terminate execution and print the error type and source line number to aid debugging.
 
-# Data types, the ‘varval’ and casting
+# Data types, the ‘varval’ and type conversion (casting)
 
 There are 3 data types in PCS:
 
@@ -271,16 +271,22 @@ and if you wanted to have a hash between them you would do it like this:
 
 ```pcs
 add_var mystring Hash
- add_var mystring rhsstring
+add_var mystring rhsstring
 ```
 
 This can be a cumbersome way of making larger multi-word strings so the set_str and cat_str commands are available for that (which see). However those commands do not allow any casting or variable evaluation into strings so a combination of all these commands can be useful for making complex strings.
 
 Permitted operations with strings are set_var, add_var, set_str and cat_str and valid comparisons between strings are == and !=. Other comparisons and operations are not permitted with string varvals when both the LHS-value and RHS-value are a string variable.
 
-String variables can be used as an argent to the goto command in lieu of a string constant label so the control of flow can be more dynamic (dependent on how a string variable contents are manipulated) than in other programming languages that only use constant unchangeable line numbers or string constants for goto labels. This can also make analysing the control of flow of the code more difficult in advance of execution.
+String variables / arrays (as well as numerical type variables / arrays) can be used as destination arguments to the goto command and call_func command in lieu of a string constant label so the control flow can be selected at run time (a 'computed goto' and 'computed call', dependent on how the contents of a variable are manipulated) rather than being fixed at compile time as they are in programming languages that only use constant unchangeable line numbers or string constants for goto labels and function call arguments. This can also make analysing the control flow of the code more difficult in advance of execution. Such string variables may also be used in other situations where a constant is normally required by other languages such as when specifying mathematical operators and functions, comparison operators and more. See the specific command entries for details of when a string may be supplied in a variable or must be supplied as a constant.
 
-See below for automatic casting rules and strings. More detail about string handling will be supplied in the sections on the string handling commands and system variables.
+See below for the automatic (implicit) type-conversion rules and strings. More detail about string handling will be supplied in the sections on the string handling commands and system variables.
+
+### Specifying file or directory names with strings
+
+When specifying file names and/or directory paths as a string argument to any command that requires it, such a string may be up to SCNFNAME_MAX bytes long (usually 4095 for POSIX or 259 bytes for older MS Windows systems), it may contain white space but must not contain or be enclosed in quotation marks.
+
+If the argument is longer than SCNFNAME_MAX bytes it will be silently truncated to that limit by the interpreter so longer file or path names will likely result in an error when they are used for file operations.
 
 ## varval
 
@@ -312,13 +318,13 @@ If the string is a complete match for the word "FALSE" or the word "OFF" (case s
 
 If the string contains anything else, this will result in either a syntax error (during script checking) or a run-time error.
 
-## casting
+## casting and coercian
 
 In PCS, casting is done (or at least attempted) automatically by the run-time engine as appropriate to the context. While there is no specific 'casting syntax' to allow the user to directly cast a variable or value into a particular type, the overall effect of a user-deliberate cast can be achieved in several steps as demonstrated in the code snippets shown later in this section.
 
-As an example of PCS auto-casting, in many cases that require a floating point number as an argument, if you supply a string variable that contains a string which is a properly formatted floating point number, then the value of that number will automatically be used by the run-time engine (akin to use of the C function atof). Likewise if the result of some command is an integer, the variable argument of that command that accepts the result will be set to that integer value even if that variable is of float type. An error will only be raised if casting is not possible. For example, use of a string variable as an argument that needs to be a numerical value but the contents of the string is not a properly formatted number. Some general rules follow. For more specifics about how casting works see the dedicated sections on the commands act_get and math_var.
+As an example of PCS automatic type conversion (implicit coercion), in many cases that require a floating point number as an argument, if you supply a string variable that contains a string which is a properly formatted floating point number, then the value of that number will automatically be used by the run-time engine (akin to use of the C function atof). Likewise if the result of some command is an integer, the variable argument of that command that accepts the result will be set to that integer value even if that variable is of float type. An error will only be raised if casting is not possible. For example, use of a string variable as an argument that needs to be a numerical value but the contents of the string is not a properly formatted number. Some general rules follow. For more specifics about how casting works see the dedicated sections on the commands act_get and math_var.
 
-### Rules for integer and float Casting:
+### Rules for integer and float type conversion:
 
 For all commands that require a varval of type float you may also use a varval of type int and the integer value will automatically be converted to a float value.
 
@@ -330,23 +336,23 @@ For variable manipulations (e.g. addition, subtraction, multiplication and divis
 
 ```pcs
 def_var int ivar1 38000
-    mul_var ivar1 1.25
-    print_value ivar1   # This will show a result of 38000
+mul_var ivar1 1.25
+print_value ivar1   # This will show a result of 38000
 ```
 
 The correct way to do this is via casting using an intermediate variable of float type:
 
 ```pcs
 def_var int ivar1 38000
-    def_var float fvar1 ivar1   # If fvar1 was previously defined
-                                # then just use 'set_var fvar1
-                                # ivar1' to do the cast
-    mul_var fvar1 1.25
-    set_var ivar1 fvar1
-    print_value ivar1   # This will show a result of  47500
+def_var float fvar1 ivar1   # If fvar1 was previously defined
+                            # then just use 'set_var fvar1
+                            # ivar1' to do the cast
+mul_var fvar1 1.25
+set_var ivar1 fvar1
+print_value ivar1   # This will show a result of  47500
 ```
 
-### *Rules for string casting*:
+### *Rules for string type conversion*:
 
 When the interpreter evaluates an argument (using its internal var_evalvv function), any argument that is not the name of an already defined user variable or a standard system variable will be treated as a string constant value (not a string variable).
 
@@ -360,7 +366,7 @@ When you set a string variable with an int or a float then the string variable w
 
 ```pcs
 def_var float f1 5.431
- def_var string str1 f1
+def_var string str1 f1
 ```
 
 At the end of the above commands the variable str1 will contain "5.431" (without the quotes).
@@ -369,7 +375,7 @@ In the source code of the interpreter this 'casting a number to a string' is don
 
 ```pcs
 def_var string str1 5.431
- def_var float f1 str1
+def_var float f1 str1
 ```
 
 will make f1 have the actual numerical value of 5.431 because the string would have been converted to an actual float (double) in the interpreter program using C code like sscanf(str1,"%lg",&f1). Strings are first checked by an internal function to see if they represent a valid number. This means that a string that is not, in its entirety, a number is not cast; 5,431 and 5.4abc are errors.
@@ -829,7 +835,7 @@ These are created with the def_var and def_array commands and, once created, the
 
 The size of an array may be specified by another variable at the time the array is created with def_array and does not need to be pre-determined before the script is run. This allows for dynamic array size allocation in PCS scripts. The size of an array may also be changed during run-time using a def_array -> undef_var -> def_array sequence. See the detailed description of def_array for more information.
 
-All variables have **global scope** but may only be used from the point in the script at which they are defined and they may not be used (as variables[[3]](#footnote-4)) from the point in the script at which they are undefined (if they are ever undefined). This gives the PCS programmer the ability to manually determine the **temporal scope** of a variable. See undef_var for more detail.
+All variables have **global scope** but may only be used from the point in the script at which they are defined and they may not be used (as variables[[3]](#footnote-4)) from the point in the script at which they are undefined (if they are ever undefined). This gives the PCS programmer the ability to manually determine the **temporal scope** (also called the **lifetime**) of a variable. See undef_var for more detail.
 
 ### Limitations imposed by the syntax checker on variable use
 
@@ -837,7 +843,7 @@ There are 3 rules imposed by the PCS syntax checker that you must be aware of to
 
 **1. The use of dereferencing brackets**: The PCS syntax rules make a distinction between scalar variables (that is, arrays of size 1) and vector variables (that is, arrays of size >1). All scalars must be used with their base name only and no de-referencing brackets. All vectors must be used with dereferencing brackets with the sole exceptions of use in the commands def_array and undef_var where only their base name must be supplied.
 
-**2. Limitations on the temporal scope of a variable**: The interpreter's syntax checker goes through the script *line-by-line sequentially from the start* of the file to the first use of the exit command regardless of any conditional branching or looping rules. As soon as it sees a def_var or def_array command it will attempt to create the variable. As soon as it sees an undef_var command it will attempt to destroy that variable and forbid is use as a variable from that line on unless or until the variable is re-created with an other def_var or def_array command. Any attempt to use a variable name (with or without a dereferencing bracket component) that has been destroyed will be treated as though you are supplying a string literal, not a variable, and this may not result in an error but in behaviour you might not expect during run time. This means that if you place a def_array or an undef_array inside a conditional block, like a do_if block or a function that may or may not be called, then those variable creation and deletion events will be registered by the script checker when it comes to that line in the script regardless of any conditional code that would block that line from being executed during run time.
+**2. Limitations on the temporal scope (lifetime) of a variable**: The interpreter's syntax checker goes through the script *line-by-line sequentially from the start* of the file to the first use of the exit command regardless of any conditional branching or looping rules. As soon as it sees a def_var or def_array command it will attempt to create the variable. As soon as it sees an undef_var command it will attempt to destroy that variable and forbid is use as a variable from that line on unless or until the variable is re-created with an other def_var or def_array command. Any attempt to use a variable name (with or without a indexing bracket component) that has been destroyed will be treated as though you are supplying a string literal, not a variable, and this may not result in an error but in behaviour you might not expect during run time. This means that if you place a def_array or an undef_array inside a conditional block, like a do_if block or a function that may or may not be called, then those variable creation and deletion events will be registered by the script checker when it comes to that line in the script regardless of any conditional code that would block that line from being executed during run time.
 
 **3. The checker only uses the initialisation value of a variable**: Because the syntax checker executes the actual creation and deletion of variables as it comes across them, and because the syntax checker does not perform any operation that may change the values of variables already created, it means that if you use a variable as an argument to some other command (including as a size argument to a def_array command) then the value you supplied as the initialising value at the the time of def_var or def_array will be the value used by the syntax checker whenever that variable is used. For this reason, make sure you supply an initial value that will not cause a syntax error wherever that variable is used. Before actually running the script, all variables created during the syntax checking phase will be totally deleted so this will not affect any calculations your script makes during run time (e.g. for dynamic allocation of array sizes). This applies to every argument that the checker validates: a variable used as a goto label, a function name or a math_var function must be initialised to a valid label, function or function name. The type of error that may occur at the syntax check phase due to improper initialisation value selection is illustrated in the following examples:
 
@@ -855,14 +861,14 @@ b) In this example you will get a syntax error because you initialised sval to '
 
 ```pcs
 def_var string sval _
-set_str sval 10             # This will not be performed by the syntax checker
+set_str sval 10              # This will not be performed by the syntax checker
 def_array int myarray sval 0 # so sval will remain '_' and the check
                              # will fail here.
 ```
 
 The correct thing to do in example a) would be to define sz with a value >= 2 such as 'def_var sz 2' and in example b) define svar to a value that can be cast to an integer such as 'def_var sval 3'.
 
-**Note**: Although it is perfectly legal to use a size value of 1 with def_array, using 1 will create a single variable, not a multi-element array. Although the interpreter's internal C source code treats all variables as arrays - even arrays of size 1 - the interpreter itself, while interpreting PCS source code, makes a distinction between arrays of size 1 (PCS source code cannot use dereferencing brackets with such 'arrays', they are treated as single variables for interpretation purposes) and arrays of size >=2 (these must use dereferencing brackets when used in PCS source code). This is why I use the '>=2' value in the above commentary, because I make the assumption that the coder intends to create a multi-element array.
+**Note**: Although it is perfectly legal to use a size value of 1 with def_array, using 1 will create a single variable, not a multi-element array. Although the interpreter's internal C source code treats all variables as arrays - even arrays of size 1 - the interpreter itself, while interpreting PCS source code, makes a distinction between arrays of size 1 (PCS source code cannot use indexing brackets with such 'arrays', they are treated as single variables for interpretation purposes) and arrays of size >=2 (these must use indexing brackets when used in PCS source code). This is why I use the '>=2' value in the above commentary, because I make the assumption that the coder intends to create a multi-element array.
 
 ## System variables
 
@@ -975,7 +981,7 @@ There is no concept of 'declaring' a function separate to defining it. Functions
 
 Function definitions cannot be nested - you cannot have a def_func command following another def_func command without a return command in between the two def_func commands.
 
-The function label main is special - see section on 'main' below. All non-main function must be defined after the main function block. All function labels must not contain white space and you cannot have duplicate labels. For def_func the <function_label> argument must be a hard-coded string, not a variable. There is no other restriction for naming functions.
+The function label main is special - see section on 'main' below. All non-main functions must be defined after the main function block. All function labels must not contain white space and you cannot have duplicate labels. For def_func the <function_label> argument must be a hard-coded string, not a variable. There is no other restriction for naming functions.
 
 ## Calling a function: call_func
 
@@ -985,7 +991,7 @@ call_func <function_label> [if <varval>]
 
 Functions may be called recursively (so there is also the risk of a stack overflow).
 
-Note that the <function_label> argument can be a string variable meaning that the same call_func command in a script can be used to call different functions if the script sets the string variable argument to different values (different function labels) according to some algorithm. That is, <function_label> does not have to be a hard-coded string constant.
+Note that the <function_label> argument can be a variable (of any data type) meaning that the same call_func command in a script can be used to call different functions if the script sets the variable argument to different values (different function labels) according to some algorithm. That is, <function_label> does not have to be a hard-coded string constant.
 
 Note the option of making a function call conditional on the value of a varval being non zero (similar to the extended goto command). This way you could shorten PCS command sequences. For example you could re-write this:
 
@@ -1026,9 +1032,11 @@ call_func halt_disable if Condexp
 
 ## Function arguments
 
-An important difference compared to functions in other languages is that PCS has no facility for local or automatic variables - all variables in a PCS script are global. Thus you cannot pass arguments to function in the same way you can for other languages.
+An important difference compared to functions in other languages is that PCS has no facility for local or automatic variables - all variables in a PCS script are global. Thus you cannot pass arguments to a function in the same way you can for other languages.
 
-The way this is handled in PCS is that if you require 'pass-by-value' arguments then you set aside some user-defined variables for use as argument-substitutes for your functions. Then, when the time comes to call your function you do the local copying of values to those argument-substitute variables and ensure your function uses those argument-substitute variables in its processing.
+The way this is handled in PCS is that if you require 'pass-by-value' arguments then you set aside some user-defined (global) variables for use as argument-substitutes for your functions. Then, when the time comes to call your function, you do the local copying of values into those argument-substitute variables and ensure your function uses those argument-substitute variables in its processing.
+
+It is also possible to create temporally restricted variables in functions for use only by that function. That means you use def_var (or def_array) at the start of the function and be sure to destroy those variables at the end of the function (or at any time before you return from the function) with undef_var. While such variables will only exist during that function call, they are still global in scope and so if that function ever calls another function or control flow moves elsewhere due to a goto command) those variables will be readable/modifiable anywhere in the script. It also means that if such a function could ever be called recursively then there is the danger of the script crashing due to a duplicate variable definition error (the next time def_var is called on recursion, it will be attempting to create a variable that was already created - this is illegal).
 
 ## Return values
 
@@ -1048,7 +1056,7 @@ Any other function may have a name of your choosing but it must be unique (you c
 
 The return command from main is equivalent to the exit command - the script will terminate upon enacting this return command.
 
-# Code blocks, loops and control of flow
+# Code blocks, loops and control flow
 
 In PCS, code blocks are defined by specific pairs of commands only - not by any kind of brackets and not by indentation level. The command pairs that define a block of code are the following:
 
@@ -1076,7 +1084,7 @@ enddo
 
 In this if construction there are three options of code block, the do_if ... enddo, the do_if ... else and the else ... enddo blocks.
 
-### Control of flow
+### Control flow
 
 This is achieved in the form of:
 
@@ -1367,17 +1375,27 @@ While PCS remains fully accessible to human programmers, certain design choices 
 
 The following summarise the core principles of the language which are of particular value to AI coding agents.
 
-### 1. Atomic and Predictable Syntax
+### 1. Flat and Predictable Syntax
 
 PCS avoids nested functional complexity (e.g., x = func1(func2(y))). Instead, it uses a flat, instruction-based format where each line performs a single, verifiable operation. This reduces "token attention" drift and ensures the AI can maintain perfect syntactic accuracy over long scripts.
 
-### 2. Operator Abstraction (Dynamic Dispatch)
+### 2. Run-time Operator and Target Selection (Dispatch Tables)
 
-In PCS, logical and mathematical operators (like ==, >, sin, or pow) are often treated as data tokens or variables. An AI can store the argument of a goto command, a function name in a call_func command or a comparison symbol in a string variable (including an array of strings) and "decide" at runtime which operation to perform. This allows for highly compact, meta-programmable logic that bypasses the need for massive if/else trees.
+In PCS, logical and mathematical operators (like ==, >, sin, or pow) are often treated as data tokens or variables. An AI can store the argument of a goto command, a function name in a call_func command or a comparison symbol in a string variable (including an array of strings) and "decide" at runtime which operation to perform. This allows for highly compact, table-driven (data-driven) logic that bypasses the need for massive if/else trees.
 
-The use of this feature in the goto command as well as the call_func command means the AI agent is free from the restrictions of using only run-time string constants (a restriction found in many other languages like C). This enables '***first-class control flow***'. By treating control flow elements (labels, functions, and operators) as first-class variables, PCS allows AI agents to architect flexible, non-linear workflows. This removes the brittleness of hard-coded logic and empowers the script to adapt its own structure in response to environmental data. Such ***meta-programming*** allows for the use of a '***Jump Table***' approach that is more efficient for LLMs to manage than complex branching logic.
+The use of this feature in the goto command as well as the call_func command means the AI agent is free from the restriction of using only compile-time constants for jump and call destinations (the situation with goto and function calls in standard C, for example). This enables '***computed control flow***' (a computed goto and a computed call). By holding control flow targets (label names and function names) and operators as ordinary data in variables, PCS allows AI agents to architect flexible, non-linear workflows. This removes the brittleness of hard-coded logic and empowers the script to choose its own execution path in response to environmental data. (Note that selecting targets and operators this way does not by itself create new code: the set of possible behaviours is fixed in the compiled program. A PCS program can, however, generate new PCS source text at run time, for example with print_file (with print_value), or with fput_var (which in byte mode can write raw bytes, see fbyte_mode), and then run it by using execute_system or execute_daemon to invoke pcs-cli. That is true run-time code generation, a form of metaprogramming. The generated script is preprocessed and checked by pcs-cli just as it would be by pardclient, and if it needs a pardserver login, pcs-cli will pause and ask for a password at the command line, so unattended generated scripts should be limited to local commands.) Such ***table-driven programming*** allows for the use of a '***Jump Table***' approach that is more efficient for LLMs to manage than complex branching logic.
 
-Here is a skeleton template example for PCS meta-programming:
+Here is a summary of the operators and types of command that can use variables (this includes arrays - any time I mention 'variable' you can substitute 'array member') - and these may be numerical or string type - where other programming languages are usually restricted to using hard-coded constants in their program source code:
+
+* When defining a variable or array with def_var or def_array the <datatype> argument may be supplied as a string variable. Because variables may be created and destroyed (for example, at the beginning and end of a function - although that practice must be avoided in any function that may be subject to recursive calling due to the global nature of all extant variables in PCS), this means that the same code can create and use variables of the same name, used in the same code, but with different data types whenever that code is re-visited during run time. Note that the name of a variable to be created, destroyed or modified (e.g. when a variable is used as a receptor in mathematical commands) cannot be provided housed in string variable - that name must be provided as a fixed source code string constant as it is in other languages.
+* Defining and using trackers goes one-step further than with variables in that both the name of a tracker to be created as well as its type (in def_tracker) can be specified in a string variable. You can also supply the name of a tracker as a string variable in other tracker operations such as set_tracker, get_tracker, track and undef_tracker.
+* The identity of an actuator (<act_id>) may also be supplied as a string variable in the actuator commands that used <act_id>.
+* The mathematical operators and functions used in simple maths, complex-number maths and Fourier operations may all be supplied as a string variable (see math_var, math_array, cmath_var, cmath_array and fourier).
+* The comparison operator used in set_condexp may also be a string variable.
+* The jump destination argument in goto and call_func may be supplied as a variable (but not the destination label itself or function name in its def_func command - those must be source code constants). Note that goto and call_func labels may be purely numerical - so the goto destination or function to run may be computed by some mathematical formula and need not be simply 'looked up' as a position in a string array.
+* Because many other parameters - such as what information item to get or set for actuators and trackers - is specified in PCS as a pure number, these too, may be supplied as a variable instead of the symbolic constants contained in a header like stdpard.pch - but that is common to many programming languages and not an unusual feature of PCS.
+
+Here is a skeleton template example for PCS table-driven (dispatch table) programming:
 
 ```pcs
 Pardus pcs 1
@@ -1426,9 +1444,9 @@ PCS uses a Global-Only variable environment. By eliminating local scope and vari
 
 Every variable in PCS is an array. This encourages the AI to think in "batches" or "lookup tables." By storing function labels, branch targets, or mathematical operators in arrays, an AI can navigate complex behavioural states using simple index-based dispatching.
 
-### 5. Explicit Data Casting
+### 5. Predictable Implicit Type Conversion
 
-PCS employs a "Left-Hand Master" rule for automatic casting. When comparing or operating on different data types, the interpreter clearly defines how the conversion occurs. This predictability ensures that an AI-coder can accurately anticipate how the system will handle "3" (string) versus 3 (integer).
+PCS employs a "Left-Hand Master" rule for automatic (implicit) type conversion. When comparing or operating on different data types, the interpreter clearly defines how the conversion occurs. This predictability ensures that an AI-coder can accurately anticipate how the system will handle "3" (string) versus 3 (integer).
 
 *Example:*
 
@@ -1468,7 +1486,7 @@ All variables are arrays; use var[index] syntax for sizes > 1."*
 
 ### Guidelines for AI Code Generation
 
-* **Atomic Steps**: Ask the AI to "break complex maths into individual steps using math_var or individual arithmetic commands like add_var." This prevents the model from trying to use C-style inline equations which will fail the PCS syntax check.
+* **One Operation per Step**: Ask the AI to "break complex maths into individual steps using math_var or individual arithmetic commands like add_var." This prevents the model from trying to use C-style inline equations which will fail the PCS syntax check.
 * **String Formatting**: Remind the AI that "spaces between arguments are collapsed." If the AI needs to generate a formatted UI, instruct it to "use the Space system variable with add_var (or cat_char with a value 32) to build precise whitespace." and that "PCS does not use delimiters of any kind to define or declare strings; if a delimiter is used it will be a literal part of the string".
 * **Dynamic Labels**: Encourage the AI to "use string variables for goto labels and function call destinations to create state-machine transitions." LLMs are excellent at managing state tables when given the permission to do so.
 
@@ -1532,7 +1550,7 @@ act_get <act_id> <info_ID> <var> [<var_y> <var_z>]
 
 This reads the value of the <info_ID> struct member of the actuator defined by <act_id> and sets it as the value of the variable <var>.
 
-<act_id> - See undef_actuator for a full description of this.
+<act_id> - A string varval. See undef_actuator for a full description of this.
 
 <info_ID> - must be an integer corresponding to a readable item from the actuator's data structure. The currently valid readable info item integers are shown below (taken from parddefs.h). Note that only the integer value of the information item must be supplied, not the 'INFO_' token string, *unless* you include a pch header file containing these #defines (excluding the C comments) in your script, then you may use these #defined 'INFO_' token strings in your PCS script to make it more readable. The PCS include file, stdpard.pch, available on the PARDUS open source repository, was created to allow you to use all the following symbols in your PCS scripts:
 
@@ -2181,7 +2199,7 @@ act_halt <act_id>
 
 Causes an actuator to stop what it is doing as soon as the act_halt instruction is received, even if the actuator has not finished its task. This has no effect for binary actuators.
 
-<act_id> - See undef_actuator for a full description of this.
+<act_id> - A string varval. See undef_actuator for a full description of this.
 
 **Note**: act_halt is a *mandatum interruptivum*, a command that is allowed to interrupt other commands. Only some 'other commands' will look for and so act on *mandata interruptiva*. These include motion commands for steppers.
 
@@ -2193,7 +2211,7 @@ act_home <act_id> <home_type>
 
 Home the actuator defined by <act_id> in a way defined by <home_type>
 
-<act_id> - See undef_actuator for a full description of this.
+<act_id> - A string varval. See undef_actuator for a full description of this.
 
 <home_type> - an integer which corresponds to one of the following:
 
@@ -2244,7 +2262,7 @@ act_moveby <act_id> <duration> <distance> [<dist_y> [dist_z]]
 
 This moves the actuator identified by <act_id> by a certain distance from its current position in its current direction (current direction can be set using the act_set command, which see) and attempts to do this motion over a time of <duration> microseconds.
 
-<act_id> - See undef_actuator for a full description of this. In addition to the options described there, this command may also accept an <act_id> of StageXY or StageXYZ (case sensitive) which will attempt motion of 2 (X and Y) or 3 (X, Y and Z) axes of the stage. This means stepper actuators of ID 0 for X, 1 for Y and 2 for Z. In the case of <act_id> = StageXY you must supply one more argument, <dist_y>, which will apply to the Y axis motion (the X axis motion being governed by the <distance> argument). If you supply <act_id> = StageXYZ then you must supply the [dist_z] argument in addition to <distance> and <dist_y>. The motion will be done using the multidimensional Bressenham line algorithm to effect simultaneous coordinated motion for 2 or 3 motors. If you only want to move the X and Z motors then use <act_id> = StageXYZ and set the <dist_y> value as 0. You can use these StageXY and StageXYZ options for single motor activation (if all but 1 of the distance arguments are 0). In that case the PCS script interpreter will simply convert your multi-motor move command into a single motor move command in the program (because there are less overheads in doing single motor movements because they do not need Bressenham calculations). Also you can use these StageXY and StageXYZ options for no motion at all (all the distance arguments are 0) - the script will just do no motion in that case.
+<act_id> - A string varval. See undef_actuator for a full description of this. In addition to the options described there, this command may also accept an <act_id> of StageXY or StageXYZ (case sensitive) which will attempt motion of 2 (X and Y) or 3 (X, Y and Z) axes of the stage. This means stepper actuators of ID 0 for X, 1 for Y and 2 for Z. In the case of <act_id> = StageXY you must supply one more argument, <dist_y>, which will apply to the Y axis motion (the X axis motion being governed by the <distance> argument). If you supply <act_id> = StageXYZ then you must supply the [dist_z] argument in addition to <distance> and <dist_y>. The motion will be done using the multidimensional Bressenham line algorithm to effect simultaneous coordinated motion for 2 or 3 motors. If you only want to move the X and Z motors then use <act_id> = StageXYZ and set the <dist_y> value as 0. You can use these StageXY and StageXYZ options for single motor activation (if all but 1 of the distance arguments are 0). In that case the PCS script interpreter will simply convert your multi-motor move command into a single motor move command in the program (because there are less overheads in doing single motor movements because they do not need Bressenham calculations). Also you can use these StageXY and StageXYZ options for no motion at all (all the distance arguments are 0) - the script will just do no motion in that case.
 
 <duration> - an integer which may be 0 or positive. If 0 it means you want the duration calculated automatically based on your choice of <isd_min> (from the act_accel command) and the total number of steps the movement will require (which will be calculated over on the server from your choice of microstep denominator and <distance> and <unit> (from the act_unit command). If it is positive then it represents the number of microseconds you want the whole motion to take. Your choice here may cause an acceleration curve to be impossible to satisfy resulting in failed calculation falling back to the default uniform motion - so use this manual option for <duration> with care.
 
@@ -2298,7 +2316,7 @@ If a PMR is not present when it looks it will set the value of <int_result> to 0
 
 **Note**: Any command that sends an order to the Arduino will clear the incoming buffer as part of the order send communications system. So, if there was an unread PMR waiting there, it will be cleared (i.e. flushed and lost) and not stored anywhere. You will have lost the opportunity to read it with act_movereport. You may still use other methods to check for end of motion like sending an act_get order to look for the current ena_state of a stepper motor, for example.
 
-**Note**: Because several motion orders, like act_moveby, do not wait for the motion to complete but return as soon as the motion order is accepted by the Arduino, there needs to be some way for the script writer to know when a motion has completed so they do not send non-*interruptivum* commands to the Arduino during the motion and so trigger a 'Busy' error that will terminate the script. One way to find out this information is to periodically do an act_get command to look for the ena_state of a stepper motor (for example) but this necessitates a to-and-fro communication with the Arduino while the motion is potentially still being carried out and this can briefly interrupt the motion making it un-smooth. It is for this reason that this alternative act_movereport method is available because it does not require the Arduino to interrupt its current operation to receive its instruction as an order, interpret it, process it and send a report before getting back to whatever it was doing - as it must do for mandata interruptiva like act_get. Instead, act_movereport passively checks the incoming serial buffer on the server PC. The Arduino is programmed to send a PMR at the end of any motion command so this does not interfere with the motion while it is happening. By periodically calling act_movereport therefore you do not interrupt the Arduino but you still get to find out when a motion command completes - just as if you had periodically called act_get for ena_state but without the downsides of that.
+**Note**: Because several motion orders, like act_moveby, do not wait for the motion to complete but return as soon as the motion order is accepted by the Arduino, there needs to be some way for the script writer to know when a motion has completed so they do not send non-*interruptivum* commands to the Arduino during the motion and so trigger a 'Busy' error that will terminate the script. One way to find out this information is to periodically do an act_get command to look for the ena_state of a stepper motor (for example) but this necessitates a to-and-fro communication with the Arduino while the motion is potentially still being carried out and this can briefly interrupt the motion making it un-smooth. It is for this reason that this alternative act_movereport method is available because it does not require the Arduino to interrupt its current operation to receive its instruction as an order, interpret it, process it and send a report before getting back to whatever it was doing - as it must do for *mandata interruptiva* like act_get. Instead, act_movereport passively checks the incoming serial buffer on the server PC. The Arduino is programmed to send a PMR at the end of any motion command so this does not interfere with the motion while it is happening. By periodically calling act_movereport therefore you do not interrupt the Arduino but you still get to find out when a motion command completes - just as if you had periodically called act_get for ena_state but without the downsides of that.
 
 ### act_moveto
 
@@ -2310,7 +2328,7 @@ For use with steppers the command structure is this:
 
 act_moveto <act_id> <duration> <position> [<posn_y> [posn_z]]
 
-<act_id> - see act_moveby for a full description of this.
+<act_id> - A string varval. See act_moveby for a full description of this.
 
 <duration> - an integer which may be 0 or positive. See act_moveby for more.
 
@@ -2342,7 +2360,7 @@ act_moveto <act_id> <varval>
 
 ***Notes for Steppers***
 
-**Note**: All position units are expected to be supplied in either calibrated units (if you set act_unit to >0 for steppers) or in atomic steps - that is, in (1/maxmsdenom microsteps). Positions are measured from 0 (= the homed position) and no negative values are allowed. Because a stepper motor can only travel in steps of a minimum of 1/msdenom microsteps, this means that whatever values you supply will be rounded to the nearest *onestep* value (see page 97 for the meaning of onestep). For example, if you set <position> to 15 (assuming we are using atomic steps and not calibrated units) and the motor is currently at position 30, then the difference between current position (30) and desired destination (15) will be calculated as 15 atomic steps. However, when maxmsdenom is 256 and msdenom is 8 (giving a onestep value of 256/8 = 32) this 15 atomic steps will result in an effective motion of 0 (no move at all) because (uint32_t)(0.5 + (15.0 / 32.0)) = 0.
+**Note**: All position units are expected to be supplied in either calibrated units (if you set act_unit to >0 for steppers) or in atomic steps - that is, in (1/maxmsdenom microsteps). Positions are measured from 0 (= the homed position) and no negative values are allowed. Because a stepper motor can only travel in steps of a minimum of 1/msdenom microsteps, this means that whatever values you supply will be rounded to the nearest *onestep* value (see page 99 for the meaning of onestep). For example, if you set <position> to 15 (assuming we are using atomic steps and not calibrated units) and the motor is currently at position 30, then the difference between current position (30) and desired destination (15) will be calculated as 15 atomic steps. However, when maxmsdenom is 256 and msdenom is 8 (giving a onestep value of 256/8 = 32) this 15 atomic steps will result in an effective motion of 0 (no move at all) because (uint32_t)(0.5 + (15.0 / 32.0)) = 0.
 
 However if you set <position> = 14 making the difference between current position (30) and destination (14) = 16 then the effective value will be 1 step in the current 1/8 step size (= 32 atomic steps) because (uint32_t)(0.5 + (16.0 / 32.0)) = 1. The motor will therefore try to move 32 atomic steps back towards home but it will not actually move because this would take it past 0. This is because the Arduino code has this check in it prior to taking any step:
 
@@ -2374,7 +2392,7 @@ act_set <act_id> <info_ID> <varval> [<varval_y> <varval_z>]
 
 This sets the value of the <info_ID> struct member of the actuator defined by <act_id> to be equal to the value of the variable or constant value <varval>.
 
-<act_id> - See undef_actuator for a full description of this.
+<act_id> - A string varval. See undef_actuator for a full description of this.
 
 <info_ID> - an integer corresponding to a writeable member of that actuator’s struct and the value of that member must be compatible with the type of value conveyed by <varval> (string, float or int). Integer values for <info_ID> that can be used for a stepper actuator are all those listed in the section on act_get (which see) with the exception of those labelled 'Read only'.
 
@@ -2848,9 +2866,9 @@ add_lib <file_path>
 
 This instructs the linker to include a library into a program.
 
-<file_path> - a string varval. This must evaluate the name of the file (optionally including its full directory path) to be loaded. No white space is allowed. This argument may be up to SCNFNAME_MAX bytes long (usually 4095 for POSIX or 259 bytes for older MS Windows systems).
+<file_path> - a string varval. This must evaluate the name of the file (optionally including its full directory path) to be loaded.
 
-**Note**: See the chapter on libs (page 57) for detailed information on usage.
+**Note**: See the chapter on libs (page 58) for detailed information on usage.
 
 ### add_var
 
@@ -2858,7 +2876,7 @@ add_var <varname> <varval>
 
 This adds a value to a user-defined variable.
 
-<varname> - The name of the variable whose value you want to change
+<varname> - a string constant representing the name of the variable whose value you want to change. If this is an array member the index may be a variable or a constant.
 
 <varval> - The value (or variable containing the value) you want to add to <varname>
 
@@ -2884,7 +2902,7 @@ This sets convergence criteria parameters for the autofocus command search algor
 
 <timeout> This is as an integer in milliseconds. If the AF search takes longer than this to complete it will fail. Use 0 if you do not want a timeout to be used.
 
-**Note**: All positions / coordinates / distances are expected to be supplied in either calibrated units (if you set act_unit to >0 for steppers) or in atomic steps (1/maxmsdenom microsteps). Positions are measured from 0 (= the homed position) and no negative values are allowed. Because a stepper motor can only travel in steps of a minimum of 1/msdenom microsteps, this means that whatever values you supply here for distances and positions will be rounded to the nearest *onestep* value (see p.97). For example, when using atomic steps, if you set <max_difference> to 15 when maxmsdenom in 256 and msdenom is 8 (giving a onestep value of 256/8 = 32) then this will result in an effective <max_difference> of 0 because (uint32_t)(0.5 + (15.0 / 32.0)) = 0. However if you set <max_difference> = 16 then the effective value will be 1 because (uint32_t)(0.5 + (16.0 / 32.0)) = 1.
+**Note**: All positions / coordinates / distances are expected to be supplied in either calibrated units (if you set act_unit to >0 for steppers) or in atomic steps (1/maxmsdenom microsteps). Positions are measured from 0 (= the homed position) and no negative values are allowed. Because a stepper motor can only travel in steps of a minimum of 1/msdenom microsteps, this means that whatever values you supply here for distances and positions will be rounded to the nearest *onestep* value (see p.99). For example, when using atomic steps, if you set <max_difference> to 15 when maxmsdenom in 256 and msdenom is 8 (giving a onestep value of 256/8 = 32) then this will result in an effective <max_difference> of 0 because (uint32_t)(0.5 + (15.0 / 32.0)) = 0. However if you set <max_difference> = 16 then the effective value will be 1 because (uint32_t)(0.5 + (16.0 / 32.0)) = 1.
 
 ### af_setup
 
@@ -2907,7 +2925,7 @@ This sets all but the convergence criteria parameters and focus function for the
 * ignore - this just carries on regardless - the last best value for focus will be used as best focal position and the program will continue. This can be perfectly legitimate if, for example, the auto-focus attempt took place over an area with no relevant object in the field of view of the camera (e.g. blank area of slide for microscopy).
 * exit - this will terminate the program immediately.
 
-**Note**: All positions / coordinates / distances are expected to be supplied in either calibrated units (if you set act_unit to >0 for steppers) or in atomic steps (1/maxmsdenom microsteps). Positions are measured from 0 (= the homed position) and no negative values are allowed. Because a stepper motor can only travel in steps of a minimum of 1/msdenom microsteps, this means that whatever values you supply here for distances and positions will be rounded to the nearest *onestep* value (see p.97). For example, when using atomic steps, if you set <initial_step_size> to 15 when maxmsdenom in 256 and msdenom is 8 (giving a onestep value of 256/8 = 32) then this will result in an effective <initial_step_size> of 0 because (uint32_t)(0.5 + (15.0 / 32.0)) = 0. However if you set <initial_step_size> = 16 then the effective value will be 1 because (uint32_t)(0.5 + (16.0 / 32.0)) = 1.
+**Note**: All positions / coordinates / distances are expected to be supplied in either calibrated units (if you set act_unit to >0 for steppers) or in atomic steps (1/maxmsdenom microsteps). Positions are measured from 0 (= the homed position) and no negative values are allowed. Because a stepper motor can only travel in steps of a minimum of 1/msdenom microsteps, this means that whatever values you supply here for distances and positions will be rounded to the nearest *onestep* value (see p.99). For example, when using atomic steps, if you set <initial_step_size> to 15 when maxmsdenom in 256 and msdenom is 8 (giving a onestep value of 256/8 = 32) then this will result in an effective <initial_step_size> of 0 because (uint32_t)(0.5 + (15.0 / 32.0)) = 0. However if you set <initial_step_size> = 16 then the effective value will be 1 because (uint32_t)(0.5 + (16.0 / 32.0)) = 1.
 
 **Note**: The focus function used for AF is selected using the frame grabber settings commands such as prv_toggle with the 'fc_...' (focusser statistic) options. See prv_toggle for details.
 
@@ -2935,24 +2953,15 @@ beep <duration_ms> <freq_Hz> [amplitude_percent]
 
 This emits a non-blocking sine wave audio tone using the sound system of the PC that pardclient (or pcs-cli) is running on (no request to the pardserver is made).
 
-<duration_ms> - this is an integer varval >= 10 determining the duration of the beep.
+<duration_ms> - an integer varval >= 10 determining the duration of the beep in milliseconds. A value below 10 is an error. A value above 5000 is silently clipped to 5000.
 
-<freq_Hz> - this is a float varval representing the frequency in Hz of the beep. The value is not checked for range but see Note below.
+<freq_Hz> - a float varval representing the frequency in Hz of the beep. The value is not range-checked: it is silently clipped into the range 50.0 to 5000.0 Hz.
 
-[amplitude_percent] - this is an integer varval >= 0 and <=100 determining the amplitude of the sound.
+[amplitude_percent] - an optional integer varval >= 0 determining the amplitude of the sound. If omitted, 100 is used. A value of 0 produces silence (no beep is started). A value above 100 is silently clipped to 100. A negative value is an error.
 
-**Note**: If you do not supply an [amplitude_percent] value then 100 (percent) will be used by default. A value of 0 will result in silence. If you supply a value >100 then this will be silently clipped to 100 (no error will be emitted and the script will not terminate).
+**Note**: This is a non-blocking command. Up to 8 beeps may sound simultaneously. If 8 beeps are already sounding when beep is issued, the new beep is silently discarded (no error is raised and the script continues). If you want the command to behave in a blocking-like way, issue a sleep command right after the beep command for the same duration (the sleep argument is in seconds, so a beep of 50 (ms) should be followed by sleep 0.05).
 
-**Note**: The effector function automatically clips your input values into the following ranges like so:
-
-```c
-if (duration_ms < 10) duration_ms = 10;
- if (duration_ms > 5000) duration_ms = 5000;
- if (frequency_hz < 50.0) frequency_hz = 50.0;
- if (frequency_hz > 5000.0) frequency_hz = 5000.0;
-```
-
-**Note**: This is a non-blocking command. Up to 8 note polyphony is supported. If you want the command to behave in a blocking-like way then just issue a sleep command right after the beep command for the same duration (bear in mind that the sleep argument is in seconds so a beep at 50 (ms) should be followed by a sleep for 0.05 (seconds)).
+**Note**: If the computer running pardclient or pcs-cli has no usable audio output, beep does nothing and raises no error. On a platform other than Windows, macOS or Linux, beep raises an error ("audio beeper not available").
 
 ### call_func
 
@@ -2960,20 +2969,20 @@ call_func <function_label> [if <varval>]
 
 This calls a function. This command can be simple (i.e. just go to the function) or extended as a conditional call (i.e. only go to the function if some condition is satisfied).
 
-<function_label> - this is a string varval. The string must be a label that is part of a def_func command.
+<function_label> - this is a varval of any data type. The value of this varval must be a label that is part of a def_func command.
 
 if - If an extended (conditional) function call is required then the second argument must be the word if and must be followed by a varval of a type described below.
 
 <varval> - a binary choice varval. If the value of <varval> evaluates to a non-zero numerical value or to TRUE or ON then the script interpreter will immediately go to the line in the script where the function is defined. Otherwise the script will continue execution from the next coding line immediately following this call_func line.
 
-**Note**: The argument for call_func can be a string variable meaning that the same call_func command in a script can be used to call different functions if the script sets the string variable argument to different values (different function labels) according to some algorithm. That is, <function_label> does not have to be a hard-coded string. For def_func the <function_label> argument must be a hard-coded string, not a variable.
+**Note**: The argument for call_func can be a variable meaning that the same call_func command in a script can be used to call different functions if the script sets the variable to different values (which therefore represent different function labels) according to some algorithm. If a non-string type variable is used, the numerical value is cast to a string using the same casting rules as described for the goto command (which, see for details). That is, <function_label> does not have to be a hard-coded string. For def_func the <function_label> argument must be a hard-coded value, not a variable.
 
 **Note**: Inside the interpreter program this does two things:
 
 1. It creates a new element on the RetPoint[] stack pointing to just after the call_func line in the script.
-2. It sends control of flow to the function defined as <function_label>.
+2. It sends control flow to the function defined as <function_label>.
 
-**AI Tip**: For high-performance state machines, store your destination function labels in a string array. This allows you to dispatch control flow using an index (e.g., call_func state_labels[idx]). This 'Jump Table' approach is more efficient for LLMs to manage than complex branching logic.
+**Note**: For high-performance state machines you may store your destination labels in a string array. This allows you to dispatch control flow using an index (e.g., goto state_labels[idx]). This 'Jump Table' approach is more efficient for LLMs to manage than complex branching logic. Because numerical labels are allowed, you may also (or alternatively) store your destination labels in a single numerical variable (such as an int) and then the destination may be formed by numerical calculations to that integer variable (float variables may also be used but rounding of results may make the final destination value difficult to predict after casting to a label string).
 
 ### camera_get
 
@@ -3047,9 +3056,7 @@ cli_path <full_path_image_name_root>
 
 This allows you to input the string used to construct the common part of file names generated for saving the latest preview display image. It is mostly of use when running programs in CLI mode.
 
-<full_path_image_name_root> is a string varval specifying a string without white space which will be used to construct the file name of the saved preview p6 ppm image. This string argument may be up to PCS_PATH_MAX bytes long.
-
-**Note**: If the argument is longer than PCS_PATH_MAX bytes it will be truncated to that limit when read by the interpreter so longer file or path names will likely result in an error when the interpreter attempts to read them.
+<full_path_image_name_root> is a string varval specifying a string which will be used to construct the file name of the saved preview p6 ppm image.
 
 **Note**: This may include a path component if you want to store the image in a particular location but the path must not contain any white space.
 
@@ -3161,9 +3168,7 @@ corrections_mask <OFF|ON|image_file>
 
 This determines whether to load and use a corrections mask for flat field and dark field correction during full frame image capture (separate commands exist for preview images).
 
-<OFF|ON|image_file> - a string varval. This must evaluate to either the (case sensitive) strings ON or OFF or the file name (optionally to include the full path) of an image to be used as the mask image. File names and paths must not contain spaces. This argument may be up to SCNFNAME_MAX bytes long (usually 4095 for POSIX or 259 bytes for older MS Windows systems).
-
-**Note**: If the argument is longer than SCNFNAME_MAX bytes it will be truncated to that limit when read by the interpreter so longer file or path names will likely result in an error when the interpreter attempts to read them.
+<OFF|ON|image_file> - a string varval. This must evaluate to either the (case sensitive) strings ON or OFF or the file name (optionally to include the full path) of an image to be used as the mask image.
 
 **Note**: If you select to supply an image file for the mask it only loads the file and passes it to the server. It does not set the 'Use mask' flag to ON. Whether to use that file or not depends on you issuing this command again with a specific OFF or ON argument (it defaults to OFF before you first make a definitive choice).
 
@@ -3311,9 +3316,9 @@ This creates and initialises a user-defined 1-dimensional array of variables.
 
 **Note**: When the new variable is a string, <initial_varval> is cast to a string as follows. A string variable or string constant is copied as it is. An int or float variable (or system value) is written out as a number, an int in whole digits and a float with up to 9 significant figures (so a float holding 1.5 gives “1.5”). A constant that you write in the script is copied exactly as you wrote it, even if it looks like a number: `def_var string s 007` gives “007” (not "7"), `def_var string s 1.50` gives “1.50” (not "1.5"). The same rule applies to def_array with a string <vartype>.
 
-**Note**: All arrays are global but can only be used from the point in the script at which they are defined. They can no longer be used ***as variables*** after they are destroyed by a call to undef_var (which see). Thus arrays can have manually managed temporal scope. See p.39 for more details on variable scope.
+**Note**: All arrays are global but can only be used from the point in the script at which they are defined. They can no longer be used ***as variables*** after they are destroyed by a call to undef_var (which see). Thus arrays can have manually managed lifetimes (although their scope remains global). See the section 'Dynamic memory allocation and scope' for more details on variable scope.
 
-**Note**: The qualifier '***as variables***' in the note above is important because you may still use the name of an undefined (non-existent) variable in a script but if you do this name (and its dereferencing bracket expression) will simply be treated as a string constant argument rather than a variable that can be evaluated. This might be perfectly legal depending on the context and so might not raise any syntax error during the checking phase or runtime error. However, you may get undesired behaviour during run-time if you do this inadvertently. For example the following code will just print 'myarr[3]' as a string literal and will not print the value '20' - there will be no errors or warning because this is perfectly legal PCS code:
+**Note**: The qualifier '***as variables***' in the note above is important because you may still use the name of an undefined (non-existent) variable in a script but if you do this name (and its indexing bracket expression) will simply be treated as a string constant argument rather than a variable that can be evaluated. This might be perfectly legal depending on the context and so might not raise any syntax error during the checking phase or runtime error. However, you may get undesired behaviour during run-time if you do this inadvertently. For example the following code will just print 'myarr[3]' as a string literal and will not print the value '20' - there will be no errors or warning because this is perfectly legal PCS code:
 
 ```pcs
 def_array int myarr 5 20 # myarr is brought into existence (all values = 20)
@@ -3345,7 +3350,7 @@ These are the rules for indexing (accessing) members of an array with this syste
 * Array indices always start from 0 (as in the C programming language)
 * As per the above rules the legal, 'in-bounds' range for an index value is from 0 to <size>-1 inclusive. Anything more than this will results in an error that will terminate the script.
 * The <index_varval> may be a constant number or a variable, including another array variable with an index of its own.
-* The value of <index_varval>, if not natively of type int, will be automatically attempted to be cast to an integer using the PCS rules of (casting described on p.14). This means that even string variables may be used to index an array provided that the string value can be cast to an integer with a value in the bounds of the array.
+* The value of <index_varval>, if not natively of type int, will be automatically attempted to be cast to an integer using the PCS rules of (casting described on p.15). This means that even string variables may be used to index an array provided that the string value can be cast to an integer with a value in the bounds of the array.
 * It is forbidden to use expressions as an index value. For example, the following are illegal and will result in an error that will terminate the script or fail the initial script-checking phase:
 
 my_array[3 + 1]
@@ -3390,11 +3395,9 @@ def_func <function_label>
 
 This defines the entry point line to a function.
 
-<function_label> - a string constant (not a variable), which must be unique to any function in the script and must not contain white space.
+<function_label> - a constant (not a variable), which must be unique to any function in the script and must not contain white space. Pure numbers are acceptable - it does not have to be a character string. It must be unique amongst all the def_func statements in the script. Otherwise there are no constraints (apart from the usual argument size limit of any command).
 
-**Note**: There is no equivalent of 'declaring' a function separately to defining it. The def_func line
-
-must be the first line of the actual function itself.
+**Note**: There is no equivalent of 'declaring' a function separately to defining it. The def_func line must be the first line of the actual function itself.
 
 **Note**: Every def_func command starts a code block that must be terminated with one - and only one - return command. In between the def_func line and its return line you may have any legitimate script text except that you cannot have another def_func command (this implies that functions cannot be nested inside other functions).
 
@@ -3463,9 +3466,9 @@ This creates and initialises a user-defined variable.
 
 **Note**: When the new variable is a string, <varval> is cast to a string as follows. A string variable or string constant is copied as it is. An int or float variable (or system value) is written out as a number, an int in whole digits and a float with up to 9 significant figures (so a float holding 1.5 gives “1.5”). A constant that you write in the script is copied exactly as you wrote it, even if it looks like a number: `def_var string s 007` gives “007” (not "7"), `def_var string s 1.50` gives “1.50” (not "1.5"). The same rule applies to def_array with a string <vartype>.
 
-**Note**: All variables are global but can only be used from the point in the script at which they are defined. They can no longer be used ***as variables*** after they are destroyed by a call to undef_var (which see). Thus arrays can have manually managed temporal scope. See p.39 for more details on variable scope.
+**Note**: All variables are global but can only be used from the point in the script at which they are defined. They can no longer be used ***as variables*** after they are destroyed by a call to undef_var (which see). Thus arrays can have manually managed lifetimes (although their scope remains global). See the section 'Dynamic memory allocation and scope' for more details on variable scope.
 
-**Note**: The qualifier '***as variables***' in the note above is important because you may still use the name of an undefined (non-existent) variable in a script but if you do this name will simply be treated as a string constant argument rather than a variable that can be evaluated. This might be perfectly legal depending on the context and so might not raise any syntax error during the checking phase or runtime error. However, you may get undesired behaviour during run-time if you do this inadvertently. For example the following code will just print 'myvar' as a string literal and will not print the value '20' - there will be no errors or warning because this is perfectly legal PCS code:
+**Note**: The qualifier '***as variables***' in the note above is important because you may still use the name of an undefined (non-existent) variable in a script but if you do, this name will simply be treated as a string constant argument rather than a variable that can be evaluated. This might be perfectly legal depending on the context and so might not raise any syntax error during the checking phase or runtime error. However, you may get undesired behaviour during run-time if you do this inadvertently. For example the following code will just print 'myvar' as a string literal and will not print the value '20' - there will be no errors or warning because this is perfectly legal PCS code:
 
 ```pcs
 def_var int myvar 20   # myvar is brought into existence with a value 20
@@ -3481,9 +3484,9 @@ undef_var myvar        # myvar ceases to exist as a variable.
 set_var myvar 2        # ERROR: myvar is not a writeable variable.
 ```
 
-**Note**: All variables are treated as arrays in PCS so variables created using def_var are just arrays of size 1. Arrays of size 1 (whether created by def_var or def_array) cannot use square brackets to 'dereference' or 'index' them - i.e. you cannot do this: my_var[0]. See the section on def_array for more about indexing rules.
+**Note**: All variables are treated as arrays in PCS so variables created using def_var are just arrays of size 1. Arrays of size 1 (whether created by def_var or def_array) cannot use square brackets to 'index' (subscript) them - i.e. you cannot do this: my_var[0]. See the section on def_array for more about indexing rules.
 
-**Note**: In general, problems may occur if you use def_var, def_array or undef_var inside loops or blocks of code that are conditionally accessed (by do_if, else or any block that is the target of a conditional jump etc.). Such usage is not forbidden and may well pass the syntax checking phase (where conditions are not evaluated and jumps or loops are not enacted) but may results in errors or unforeseen behaviour during run time. Sometimes such placement may be desirable but it is left to the programmer to determine when this is appropriate according to their intended logic. For example, it is almost never a good idea to use these commands inside a loop_while loop but it might be acceptable if you need to read large amounts of data into an array from a file and the size of that array might need to change on each iteration of the loop. In such cases using def_array for dynamic allocation of the array to the appropriate size followed, after reading and using the data, by undef_var before the loop repeats might be a resource efficient way to code this and would be perfectly safe provided the loop can never be exited by a non-local jump that comes between def_array and undef_var.
+**Note**: In general, problems may occur if you use def_var, def_array or undef_var inside loops or blocks of code that are conditionally accessed (by do_if, else or any block that is the target of a conditional jump etc.). Such usage is not forbidden and may well pass the syntax checking phase (where conditions are not evaluated and jumps or loops are not enacted) but may result in errors or unforeseen behaviour during run time. Sometimes such placement may be desirable but it is left to the programmer to determine when this is appropriate according to their intended logic. For example, it is almost never a good idea to use these commands inside a loop_while loop but it might be acceptable if you need to read large amounts of data into an array from a file and the size of that array might need to change on each iteration of the loop. In such cases using def_array for dynamic allocation of the array to the appropriate size followed, after reading and using the data, by undef_var before the loop repeats might be a resource efficient way to code this and would be perfectly safe provided the loop can never be exited by a non-local jump that comes between def_array and undef_var.
 
 **Note**: While def_var is technically superfluous, it is kept as an option because it makes the PCS script coder's intention clear and makes it clear that any variable defined with it cannot be indexed with square brackets.
 
@@ -3493,9 +3496,7 @@ df_correction <OFF|ON|image_file>
 
 This determines whether to load and use a dark field correction image for full frame image capture (separate commands exist for preview images).
 
-<OFF|ON|image_file> - a string varval. This must evaluate to either the (case sensitive) strings ON or OFF or the file name (optionally to include the full path) of an image to be used as the dark field correction image. File names and paths must not contain spaces. This argument may be up to SCNFNAME_MAX bytes long (usually 4095 for POSIX or 259 bytes for older MS Windows systems).
-
-**Note**: If the argument is longer than SCNFNAME_MAX bytes it will be truncated to that limit when read by the interpreter so longer file or path names will likely result in an error when the interpreter attempts to read them.
+<OFF|ON|image_file> - a string varval. This must evaluate to either the (case sensitive) strings ON or OFF or the file name (optionally to include the full path) of an image to be used as the dark field correction image.
 
 **Note**: If you select to supply an image file this command only loads the file and passes it to the server. It does not set the 'Use df correction' flag to ON. Whether to use that file or not depends on you issuing this command again with a specific OFF or ON argument (it defaults to OFF before you first make a definitive choice).
 
@@ -3509,7 +3510,7 @@ div_var <varname> <varval>
 
 This divides the value of a user-defined variable by a value.
 
-<varname> - The name of the variable whose value you want to change
+<varname> - a string constant representing the name of the variable whose value you want to change. If this is an array member the index may be a variable or a constant.
 
 <varval> - The value (or variable containing the value) you want to divide <varname> by.
 
@@ -3536,7 +3537,7 @@ When the script encounters do_if command it evaluates the <varval> argument. If 
 * An else must always come before the line containing the associated enddo
 * You can have nested do_if block up to a maximum of INT_MAX deep if your available computer resources allow it.
 
-**Note:** The main difference between a do_if and a loop_while is that do_if specifies a one-off execution of its block of code but a loop_while must always re-assess its condition before moving on (unless the user breaks out of the loop with a goto which is one way how a loop_while can be used as a kind of do_if - but without the added convenience of an optional associated else). So, while all the logical branching functionality of the if/else system can be achieved with loop_while plus other lines of code, the if/else system does the same thing but with fewer lines of code and makes the control of flow easier to follow by a human reader.
+**Note:** The main difference between a do_if and a loop_while is that do_if specifies a one-off execution of its block of code but a loop_while must always re-assess its condition before moving on (unless the user breaks out of the loop with a goto which is one way how a loop_while can be used as a kind of do_if - but without the added convenience of an optional associated else). So, while all the logical branching functionality of the if/else system can be achieved with loop_while plus other lines of code, the if/else system does the same thing but with fewer lines of code and makes the control flow easier to follow by a human reader.
 
 ### else
 
@@ -3627,9 +3628,15 @@ This allows the user to execute a custom command or external program on the clie
 
 It is managed natively by an internal, asynchronous process queue within the PARDUS interpreter engine. It limits the number of simultaneous parallel background tasks to the current value set by the max_daemons command (which see) to safeguard the CPU and memory from being overloaded. If the execution pool is full, extra commands are placed securely in a lightweight memory queue and execute automatically the when the GUI loop next runs and an active background task finishes.
 
-<programe> - a string which is the name of the executable file of the command to pass to the operating system's process manager.
+<progname> - a string which is the name of the executable file of the command to pass to the operating system's process manager.
 
-[<arg1> ...] - an optional list of space-separated arguments for the program to be executed. If any of the arguments to be passed is the name of the most recently saved image, this must be specified within the argument list as [img] (case sensitive and including the square brackets). The PARDUS script interpreter will automatically replace [img] with the absolute, clean path name of the last saved image. If tissue content thresholding is active and no image was captured due to lack of tissue content, the [img] symbol will be replaced with the literal text NoTissue. Your external program should check for this specific NoTissue string to handle tissue-less iterations gracefully. If no image is saved yet at the time of reaching this command then [img] will be replaced with an empty string.
+[<arg1> ...] - an optional list of white space-separated arguments for the program to be executed. If any of the arguments to be passed is the name of the most recently saved image, this must be specified within the argument list as [img] (case sensitive and including the square brackets but do not use quote marks). The PARDUS script interpreter will automatically replace [img] with the absolute, clean path name of the last saved image (and appropriate quotation marks will guard your image path so if it contains any white space this will be passed correctly). This replacement will only happen if the [img] string is isolated by white space on either side (so, for example, --input=[img] or '[img]' will not be replaced ). If tissue content thresholding is active and no image was captured due to lack of tissue content, the [img] symbol will be replaced with the literal text NoTissue. Your external program should check for this specific NoTissue string to handle tissue-less iterations gracefully. If no image is saved yet at the time of reaching this command then [img] will be replaced with an empty string.
+
+**Note**: If the <progname> or any of the arguments to be passed contain spaces enclose them in quotation marks. Single quotes ('...') keep everything inside literally and are recommended, especially for MS Windows paths, as unquoted backslashes are removed. Use double quotes if the text contains an apostrophe. No shell is used, so pipes (|), redirection (>), wildcards (*), ~ and environment variables are not interpreted.
+
+For example:
+
+execute_daemon 'C:Program FilesMyTooltool.exe' 'My Images/run1.pgm'
 
 **Note**: For example if the name of the last saved image was myframe_0342_rgb.bmp in folder C:msys64homeparduser and you specify the execute_daemon command as this:
 
@@ -3637,7 +3644,7 @@ execute_daemon myprog.exe -i [img] -o outfile.txt
 
 then the Pardus script processor will convert that into:
 
-myprog.exe -i C:msys64homepardusermyframe_0342_rgb.bmp -o outfile.txt
+myprog.exe -i 'C:msys64homepardusermyframe_0342_rgb.bmp' -o outfile.txt
 
 and pass that to the Pardus daemon. If tissue thresholding prevents an image being captured then it will be:
 
@@ -3645,23 +3652,27 @@ myprog.exe -i NoTissue -o outfile.txt
 
 **Note**: On MS Windows (even when running from an MSYS2 MINGW shell) do not use "./" i.e. NOT "./prog.exe", or any other *nix-style paths but use Windows style paths or just "prog.exe" if the program to execute is in the same directory as the PARDUS client program. Full paths to the executable must be specified in the MS Windows style i.e. C:msys64homeparduserprog.exe
 
-**Note**: Apart from [img] all the other arguments are used 'as is' - they are not interpreted or resolved or cast to anything. So, for example, if you use the name of a variable like myvar1 this will be used as the literal string 'myvar1' and it will not be evaluated.
+**Note**: Variables are not evaluated in any argument: myvar1 is passed as the literal text myvar1. Quotation marks and backslashes are processed as described above, and runs of spaces or tabs are reduced to one.
+
+**Note:** Sysval is set when each command finishes (0 for success), not when the script line is executed. A command that cannot be started is reported as an error and sets Sysval to -1.
 
 ### execute_system
 
 execute_system <progname> [<arg1> ...]
 
-The execute_system command attempts to execute a custom command directly via the host operating system. Unlike execute_daemon, this command runs synchronously: script execution will pause while the target program executes, continuing only after the program terminates. No checks are made as to whether the custom command executes correctly or exits with an error. However, upon completion, the PCS system variable Sysval will be assigned the integer exit code returned by the executed program. Script authors can read Sysval to handle program success, failure, or custom termination states. If the program fails to start or crashes abruptly, Sysval will be assigned a value of -1.
+The execute_system command attempts to execute a custom command directly via the host operating system. Unlike execute_daemon, this command runs synchronously: script execution will pause while the target program executes, continuing only after the program terminates. A program that never exits will therefore stall the script.
 
-<programe> - a string which is the name of the executable file of the command to pass to the command processor
+<progname> - a string which is the name of the executable file of the command to pass to the command processor
 
 [<arg1> ...] - an optional list of arguments for the program to be executed. The details are the same as for the command execute_daemon (which see).
 
-**Note**: On MS Windows (even when running from MSYS2 MINGW shell) do not use "./" i.e. NOT "./prog.exe", or any other *nix-style paths but use Windows style paths or just "prog.exe" if the program to execute is in the same directory as the PARDUS client program. Full paths to the executable must be specified in MS Windows style i.e. C:msys64homeparduserprog.exe
+**Note:** Quoting, [img] substitution and the treatment of variable names are the same as for execute_daemon (which see).
 
-**Note**: Unlike older legacy engines, this command executes binaries directly without spawning an intermediary shell processor (like /bin/sh or cmd.exe). This significantly increases execution speed and completely eliminates shell-injection vulnerabilities.
+**Note:** The system variable Sysval is set to the program's exit code (0 normally means success). A non-zero exit code is not reported as an error, so your script should test Sysval if this matters. If the command cannot be started, an error message is shown and Sysval is set to -1. On Linux and macOS, Sysval is also -1 if the program is terminated abnormally. On Windows, a crashed program usually returns some other non-zero value.
 
-**Note**: Apart from [img] all the other arguments are used 'as is' - they are not interpreted or resolved or cast to anything. So, for example, if you use the name of a variable like myvar1 this will be used as the literal string 'myvar1' and it will not be evaluated.
+**Note:** No command shell (such as /bin/sh or cmd.exe) is used to interpret the line, so pipes, redirection and wildcards are not available. This also avoids shell-injection through the command line.
+
+**Note:** On Windows, use Windows-style paths, for example 'C:msys64homeparduserprog.exe', including when PARDUS is started from an MSYS2 shell.
 
 ### exit
 
@@ -3687,9 +3698,7 @@ ff_correction <OFF|ON|image_file>
 
 This determines whether to load and use a flat field correction image in full frame image capture (separate commands exist for preview images).
 
-<OFF|ON|image_file> - a string varval. This must evaluate to either the (case sensitive) strings ON or OFF or the file name (optionally to include the full path) of an image to be used as the flat field correction image. File names and paths must not contain spaces. This argument may be up to SCNFNAME_MAX bytes long (usually 4095 for POSIX or 259 bytes for older MS Windows systems).
-
-**Note**: If the argument is longer than SCNFNAME_MAX bytes it will be truncated to that limit when read by the interpreter so longer file or path names will likely result in an error when the interpreter attempts to read them.
+<OFF|ON|image_file> - a string varval. This must evaluate to either the (case sensitive) strings ON or OFF or the file name (optionally to include the full path) of an image to be used as the flat field correction image.
 
 **Note**: If you select to supply an image file this command only loads the file and passes it to the server. It does not set the 'Use ff correction' flag to ON. Whether to use that file or not depends on you issuing this command again with a specific OFF or ON argument (it defaults to OFF before you first make a definitive choice).
 
@@ -3711,7 +3720,7 @@ This reads data from the variable <varname> and writes it to a file. The PCS sys
 
 **Note**: If the <file> argument is longer than SCNFNAME_MAX bytes it will be truncated to that limit when read by the interpreter so longer file or path names will likely result in an error when the interpreter attempts to access them.
 
-**Note**: If <varname> is an array of size > 1 then ensure you specify the start point with the usual PCS square brackets dereferencing syntax. Data will be read from the array from that point onwards till then end of the array. If <varname> is a single variable then only one data item will be read from it into the file (you should not use dereferencing brackets for single variables and that include variables that were defined as an array but with a size of 1).
+**Note**: If <varname> is an array of size > 1 then ensure you specify the start point with the usual PCS square brackets indexing syntax. Data will be read from the array from that point onwards till then end of the array. If <varname> is a single variable then only one data item will be read from it into the file (you should not use indexing brackets for single variables and that include variables that were defined as an array but with a size of 1).
 
 **Note**: The file writing process will stop when one of the following conditions is encountered:
 
@@ -3795,7 +3804,7 @@ of the type "fset_var: 123 is not a string variable."
 
 **Note**: If the <file> argument is longer than SCNFNAME_MAX bytes it will be truncated to that limit when read by the interpreter so longer file or path names will likely result in an error when the interpreter attempts to read them.
 
-**Note**: If <varname> is an array of size > 1 then ensure you specify the entry point with the usual PCS square brackets dereferencing syntax. Data will be read into the array from that point onwards. If <varname> is a single variable then only one data item will be read into it (you should not use dereferencing brackets for single variables and that includes variables that were defined as an array but with a size of 1).
+**Note**: If <varname> is an array of size > 1 then ensure you specify the entry point with the usual PCS square brackets indexing syntax. Data will be read into the array from that point onwards. If <varname> is a single variable then only one data item will be read into it (you should not use indexing brackets for single variables and that includes variables that were defined as an array but with a size of 1).
 
 **Note**: The file reading process will stop when one of the following conditions is encountered:
 
@@ -3912,7 +3921,7 @@ vpower - produce a visual power spectrum. Similar to 'power' but it uses a fast 
 
 fvpow - This takes in a real 8-bit image in <in_re> and it expects <in_im> to be all 0s. It then performs a forwards Fourier transform on them (if you supply <forward?> as 0 this will produce a script-halting error). It then produces visual power spectrum with the same processing a for vpower . It then performs a forward cyclise operation to put that power spectrum in diffraction pattern order and writes the result back into the input <in_re>. You can therefore use this to get a rapid visual Fourier spectrum on an input real image such as may be useful for fast real-time video frame processing because it saves you having to do all the separate steps in separate PCS commands. Because this is an in-situ process it can be performed directly on an 8bpp raw bitmap inside an integer graphics array (see preview_draw_array). Note that you must use separate array variables for <in_re> and <in_im> arguments for this action. The output in the <in_re> argument will be in diffraction pattern order and the output in the <in_im> argument will be the same data but in native Fourier order.
 
-**Note**: Aliasing is permitted in all but one case. So even those operations that require output array arguments can be converted to in situ commands by supplying the same input array variables for the outputs. Generally it makes no sense to use the same variable for real and imaginary inputs but you are not forbidden from doing so except in the case of <action> = fvpow. In that case the input real and imaginary arrays must be different variables.
+**Note**: Aliasing is permitted in all but one case. So even those operations that require output array arguments can be converted to in-place commands by supplying the same input array variables for the outputs. Generally it makes no sense to use the same variable for real and imaginary inputs but you are not forbidden from doing so except in the case of <action> = fvpow. In that case the input real and imaginary arrays must be different variables.
 
 ### get_actuators
 
@@ -4121,15 +4130,37 @@ goto <label> [if <varval>]
 
 This causes the script to jump to the specific line in the script that is marked by a goto label. This command can be simple (i.e. just go to the labelled line) or extended as a conditional goto (i.e. only go to the labelled line if some condition is satisfied).
 
-<label> - a text string (or a variable containing a text string) where the string is without white space and must be identical to a goto label that is defined somewhere in the script on its own separate line (excluding the terminal colon character - the latter is part of the syntax that identifies the label as a goto label but is not part of the label's name).
+<label> - a text string (or a variable of any data type that will be cast into a text string) where the string is without white space and must be identical to a goto label that is defined somewhere in the script on its own separate line (excluding the terminal colon character - the latter is part of the syntax that identifies the label as a goto label but is not part of the label's name).
 
 if - If an extended (conditional) goto is required then the second argument must be the word if and must be followed by a varval of a type described below.
 
 <varval> - a binary choice varval. If the value of <varval> evaluates to a non-zero numerical value or to TRUE or ON then the script interpreter will immediately go to the line in the script marked by <label>. Otherwise the script will continue execution from the next coding line immediately following this goto line.
 
-**Note**: A goto label itself (i.e. the token that marks the destination position in the script of a goto jump) is a string without white space followed immediately by a colon with no space between the label string and the colon - similar to goto labels in the C programming language - and that goto label must be on its own separate line. This goto label must be a string constant and not a string variable and must be unique amongst all other goto labels in the entire script. The 'string' used for a goto label may be a number (so '1234:' is a valid goto label). There is nothing in the PCS language interpreter rules that prevents you from using a protected name (see p.46) or the name of an extant user variable or actuator for a label but it can make a program potentially confusing to read if you do that.
+**Note**: A goto label itself (i.e. the token that marks the destination position in the script of a goto jump) is a string without white space followed immediately by a colon with no space between the label string and the colon - similar to goto labels in the C programming language - and that goto label must be on its own separate line. This goto label must be a string constant and not a string variable and must be unique amongst all other goto labels in the entire script. The 'string' used for a goto label may be a number (so '1234:' and '1.5e-10:' are both valid goto labels). There is nothing in the PCS language interpreter rules that prevents you from using a protected name (see the section 'Protected names') or the name of an extant user variable or actuator for a label but it can make a program potentially confusing to read if you do that.
 
-**Note**: Using the Condexp system variable as the <varval> argument in conjunction with the set_condexp command allows conditional expressions to dictate the control of flow (see set_condexp for detail).
+**Note**: You may use a numerical data type variable as the destination parameter for a goto command. In those cases the variable's contents are evaluated and cast into a string. It is that cast string that is used for the actual label lookup. The casting is done with the following C syntax inside the PCS run engine:
+
+```c
+// If the variable was not of string type, cast it into a string
+switch(data_type){
+  case VDT_STR:
+    snprintf(label_name,SZLIM, "%s", string_var_value);
+  break;
+  case VDT_INT:
+    snprintf(label_name,SZLIM,"%"PRId32,int_var_value);
+  break;
+  case VDT_FLOAT:
+    snprintf(label_name,SZLIM,"%.9g",float_var_value);
+  break;
+  default:
+   snprintf(label_name,SZLIM, "%s", literal_text);
+  break;
+ }
+```
+
+Thus there is a danger of not getting the intended label quite right (and the script quitting with an un-found label error) if you use float variables due to these casting rules. There is always a danger of not coming up with a calculation result that matches an extant label when using calculations on any numerical type - so use this 'superpower' carefully.
+
+**Note**: Using the Condexp system variable as the <varval> argument in conjunction with the set_condexp command allows conditional expressions to dictate the control flow (see set_condexp for detail).
 
 **Note**: This goto command is context-aware. You may jump to any label in the script, even those outside the current function or inside/outside nested blocks. The interpreter automatically manages the following:
 
@@ -4138,6 +4169,8 @@ if - If an extended (conditional) goto is required then the second argument must
 If you jump to a label in a calling function (a parent), the interpreter will "unwind" the call stack, automatically closing all recursive or nested function calls between your current position and the target.
 
 If you jump to a "foreign" function (one not currently in your active call path), the interpreter will reset the stack to the main function level. Upon reaching a return in that new function, that return will be treated as if it were the return of main (i.e. it will exit the script).
+
+If you jump to a label in a recursive function you will land in the most recent instance.
 
 *Loop and Block Synchronization*:
 
@@ -4159,7 +4192,7 @@ Safety Warning: Avoid jumping directly into the middle of a conditional block if
 
 **Note**: If a script contains no formal functions (that is, functions defined by def_func) or only the main function then goto labels may be placed anywhere. If you have more than just the main function defined in a script (even if that / those other functions are never called) then all goto labels must be placed either within a function block (def_func ... return) or between the very last return command and the exit command of the script. That is to say, labels cannot exist in "No-Man's Land" (the space between function definitions). The script checker will flag these as syntax errors before the script runs, but only when the script contains at least one goto; otherwise they are accepted, and the code there never runs.
 
-**Note**: The fact that the goto command can accept a <label> argument that is a variable of the string data type and not just a string constant allows for the implementation of informal 'functions' (subroutines) that can be 'called' from anywhere in the code and that can be made to return either to whence they were called or to anywhere else. This is achieved by altering the string value of the 'return' goto's <label> argument just prior to calling the subroutine.
+**Note**: The fact that the goto command can accept a <label> argument that is a variable and not just a string constant allows for the implementation of informal 'functions' (subroutines) that can be 'called' from anywhere in the code and that can be made to return either to whence they were called or to anywhere else. This is achieved by altering the string value of the 'return' goto's <label> argument just prior to calling the subroutine.
 
 For example, let's say I want a subroutine to do 100 frames of live preview. I can set it up and call it like this:
 
@@ -4181,7 +4214,7 @@ return_point_1:
 # return point label is placed just after the call, as we did above]
 goto end_of_script  # This is effectively the end of the main program
 # All goto-based subroutines start after here and must end with a goto
-# that acts as a 'return' command to return control of flow to some
+# that acts as a 'return' command to return control flow to some
 # return point
 # The live preview subroutine entry point goto label
 live_preview:
@@ -4201,7 +4234,7 @@ end_of_script:
 exit
 ```
 
-**AI Tip**: For high-performance state machines, store your destination labels in a string array. This allows you to dispatch control flow using an index (e.g., goto state_labels[idx]). This 'Jump Table' approach is more efficient for LLMs to manage than complex branching logic.
+**Note**: For high-performance state machines you may store your destination labels in a string array. This allows you to dispatch control flow using an index (e.g., goto state_labels[idx]). This 'Jump Table' approach is more efficient for LLMs to manage than complex branching logic. Because numerical labels are allowed, you may also (or alternatively) store your destination labels in a single numerical variable (such as an int) and then the destination may be formed by numerical calculations to that integer variable (float variables may also be used but rounding of results may make the final destination value difficult to predict after casting to a label string).
 
 ### grabber_predelay
 
@@ -4326,8 +4359,9 @@ The tracker remembers this colour channel and uses it for all later track and ma
 
 **Note**: The tracking sub-system is designed to fail without terminating the script (except for catastrophic memory failures or invalid argument errors). In the event that your initialisation attempt is unsuccessful, the command will set the status flag of your tracker to one of the tracker error codes contained in stdpard.pch. Invalid arguments (for example <temp_r>, <temp_c> or <colchan> out of range) are different: they are script errors and terminate the script. The status codes are:
 
-| **Constant** | **Value** | **Meaning** | **Set by** |
+|  |  |  |  |
 | --- | --- | --- | --- |
+| **Constant** | **Value** | **Meaning** | **Set by** |
 | TRKS_OK | 0 | The last init or track succeeded. | init_tracker, track |
 | TRKS_UNSEEDED | 1 | No target: never initialised, or the initialisation failed, or a setting change has discarded it (see set_tracker). | init_tracker, set_tracker, track, match_tracker |
 | TRKS_BAD_WINDOW | 2 | The tracker could not make a search at all because the template window or the search area could not be placed inside the preview image (for klt: because the preview image size is not the one it was initialised with). This has nothing to do with whether the target can be found - compare TRKS_OCCLUDED, where a search was made. Because every coordinate is range-checked and the preview image is always 640 x 480, this should never occur in practice: it is a safeguard. | init_tracker, track, match_tracker |
@@ -4370,7 +4404,7 @@ This sets the compression level of files saved in the jpeg format on the client.
 
 loop_while <varval>
 
-This allows for while-loop functionality. This marks the beginning of a block of code which must be terminated by the command endloop (which see). The contents of this block will be executed only if the <varval> evaluates to a non-zero value and, if the endloop command is reached, the control of flow will return back to its associated loop_while test line.
+This allows for while-loop functionality. This marks the beginning of a block of code which must be terminated by the command endloop (which see). The contents of this block will be executed only if the <varval> evaluates to a non-zero value and, if the endloop command is reached, the control flow will return back to its associated loop_while test line.
 
 <varval> - a binary choice varval. This will be evaluated to test whether the block of code is entered for execution or skipped. If it evaluates to 0 (or OFF or FALSE) then the block is skipped, otherwise it is entered.
 
@@ -4386,7 +4420,7 @@ make_lib
 
 This instructs the archiver to turn your program into a library.
 
-**Note**: See the chapter on libs (page 57) for detailed information on usage.
+**Note**: See the chapter on libs (page 58) for detailed information on usage.
 
 ### match_tracker
 
@@ -4532,7 +4566,7 @@ norl2 - This is the L2 normalisation operator. TAV is the square root of the sum
 
 **Note**: You can make extensive multi-step mathematical calculations by successive application of these maths primitives, possibly contained in a function (see def_func) but if you need significantly more complex or extensive mathematical operations then it might be more convenient to do these in an external program and call it using the PCS commands execute_system or execute_daemon, which see.
 
-**Note**: For simple arithmetic that does not require the metaprogramming flexibility of math_var, see the commands add_var, sub_var, mul_var, div_var and set_var.
+**Note**: For simple arithmetic that does not require the run-time operator selection flexibility of math_var, see the commands add_var, sub_var, mul_var, div_var and set_var.
 
 **Note**: When using operands that are numerical types (float and/or int) then the math_var operation with the assignment equals operator (`=`) will have the same effect as using set_var with numerical types. However using set_var with a string variable as the receptacle is not the same as using math_var with string variables as operands because math_var always will attempt to cast string operands to numerical values as described below (and failure of such casting will terminate the script). However set_var may be used with strings and if the receptor is a string variable then the RHS-value will be attempted to be cast to a string.
 
@@ -4619,7 +4653,7 @@ mul_var <varname> <varval>
 
 This multiplies the value of a user-defined variable by some value.
 
-<varname> - The name of the variable whose value you want to change
+<varname> - a string constant representing the name of the variable whose value you want to change. If this is an array member the index may be a variable or a constant.
 
 <varval> - The value (or variable containing the value) you want to multiply <varname> by.
 
@@ -4913,7 +4947,7 @@ This is one of the preview overlay graphics commands. This sets the starting poi
 
 <Y> - an integer from 0 to 479 representing the Y position from the top of the VGA drawing area.
 
-**Note**: For drawing single pixels this is where the pixel will be drawn. For lines this is the starting point of the line. For rectangles this it eh starting corner position of the rectangle. For ellipses this is the centre of the ellipse. For text strings, characters are drawn from the cursor point downwards and to the right. This means the specified cursor XY coordinate forms the absolute top-left boundary of the first character in the drawn string. As each character row is parsed, row increments add positive offsets to the Y coordinate, driving the font blitter down towards the bottom of the screen.
+**Note**: For drawing single pixels this is where the pixel will be drawn. For lines this is the starting point of the line. For rectangles this it the starting corner position of the rectangle. For ellipses this is the centre of the ellipse. For text strings, characters are drawn from the cursor point downwards and to the right. This means the specified cursor XY coordinate forms the absolute top-left boundary of the first character in the drawn string. As each character row is parsed, row increments add positive offsets to the Y coordinate, driving the font blitter down towards the bottom of the screen. For glyphs and bitmaps the specified cursor XY coordinate forms the absolute top-left of the first pixel in the glyph or bitmap.
 
 ### preview_draw_desttype
 
@@ -4933,7 +4967,7 @@ preview_draw_file <file_path>
 
 This is one of the preview overlay graphics commands. This reads a P6 ppm image from disc and paints it to the preview overlay graphics buffer.
 
-<file_path> - a string varval. This must evaluate the name of the file (optionally including its full directory path) to be loaded. No white space is allowed. This argument may be up to SCNFNAME_MAX bytes long (usually 4095 for POSIX or 259 bytes for older MS Windows systems).
+<file_path> - a string varval. This must evaluate the name of the file (optionally including its full directory path) to be loaded.
 
 **Note**: The image is rendered at native 1:1 pixel scale, with its top-left corner anchored precisely at the active cursor coordinates.
 
@@ -4975,7 +5009,7 @@ preview_draw_save <file_path>
 
 This is one of the preview overlay graphics commands. This saves the current graphics overlay buffer as a P6 ppm image to disc.
 
-<file_path> - a string varval. This must evaluate the name of the file (optionally including its full directory path) to be loaded. No white space is allowed. This argument may be up to SCNFNAME_MAX bytes long (usually 4095 for POSIX or 259 bytes for older MS Windows systems).
+<file_path> - a string varval. This must evaluate the name of the file (optionally including its full directory path) to be loaded.
 
 **Note**: See preview_draw_file for the inverse procedure (loading an image from file into the graphics buffer). See also preview_load and preview_save.
 
@@ -5041,9 +5075,7 @@ preview_file <file_path>
 
 Sets the file path and file name which will be used to save preview images with the command preview_save (which see).
 
-<file_path> - a string varval. This must evaluate the name of the file (optionally with full path) to be saved. No white space is allowed. This argument may be up to SCNFNAME_MAX bytes long (usually 4095 for POSIX or 259 bytes for older MS Windows systems).
-
-**Note**: If the argument is longer than SCNFNAME_MAX bytes it will be truncated to that limit when read by the interpreter so longer file or path names will likely result in an error when the interpreter attempts to read them.
+<file_path> - a string varval. This must evaluate the name of the file (optionally with full path) to be saved.
 
 **Note**: You must call this command at least once for any camera from which you wish to save a preview image or the command preview_save will have no effect when you are connected to at least one camera server.
 
@@ -5211,7 +5243,7 @@ These are private flags in the interpreter, they are not variables that the scri
 
 **Note**: The [format_number] value will reset itself to 6 before and after every script run.
 
-**Note**: As noted above, for a single line to overprint in situ you need to have both the overwrite and newline flags on because the overwrite flag tells the console printer to delete all text from the end of the current text buffer up to the first newline character it encounters before printing the current text. If the current text has no newline in it then the delete operation will always go up a line till it finds the newline character of the line above. This 'delete the line above' feature may be useful in cases where you print several lines - e.g. three lines, one for a red value, one for a green value and one for a blue value (like variance for example) and then you want to delete all those three lines before printing the next set of three lines. In that case just print an empty string with no newline and with the overwrite flag enabled 3 times before starting to print your new set of three lines.
+**Note**: As noted above, for a single line to overprint in place you need to have both the overwrite and newline flags on because the overwrite flag tells the console printer to delete all text from the end of the current text buffer up to the first newline character it encounters before printing the current text. If the current text has no newline in it then the delete operation will always go up a line till it finds the newline character of the line above. This 'delete the line above' feature may be useful in cases where you print several lines - e.g. three lines, one for a red value, one for a green value and one for a blue value (like variance for example) and then you want to delete all those three lines before printing the next set of three lines. In that case just print an empty string with no newline and with the overwrite flag enabled 3 times before starting to print your new set of three lines.
 
 **Note**: The [format_number] value will remain at whatever you last set it to, even when using the print_value command after that without using the optional [format_number] argument.
 
@@ -5223,9 +5255,7 @@ prv_cdf_use <ON|OFF|image_file>
 
 Whether or not to apply subtraction of a custom preview colour dark field image. This is not the same as the dark field image used for the full resolution image dark field subtraction.
 
-<ON|OFF|image_file> - a string varval. Supply either the (case sensitive) strings ON or OFF or the file name (optionally to include the full path) of an image to be used as the colour dark field image. File names and paths must not contain spaces. This argument may be up to SCNFNAME_MAX bytes long (usually 4095 for POSIX or 259 bytes for older MS Windows systems).
-
-**Note**: If the argument is longer than SCNFNAME_MAX bytes it will be truncated to that limit when read by the interpreter so longer file or path names will likely result in an error when the interpreter attempts to read them.
+<ON|OFF|image_file> - a string varval. Supply either the (case sensitive) strings ON or OFF or the file name (optionally to include the full path) of an image to be used as the colour dark field image.
 
 **Note**: Acceptable formats for the image file are: PPM (P6) and BMP (24 bpp). No other options are allowed. For a file name to be acceptable it must have a .ppm or .bmp extension (case is not important here).
 
@@ -5334,9 +5364,7 @@ prv_mask_use <ON|OFF|image_file>
 
 Whether or not to apply a custom preview mask to the calculation of preview stats. This is not the same as whether or not to display that mask over the preview image - for that see the command prv_toggle.
 
-<ON|OFF|image_file> - a string varval. Supply either the (case sensitive) strings ON or OFF or the file name (optionally to include the full path) of an image to be used as the mask image. File names and paths must not contain spaces. This argument may be up to SCNFNAME_MAX bytes long (usually 4095 for POSIX or 259 bytes for older MS Windows systems).
-
-**Note**: If the argument is longer than SCNFNAME_MAX bytes it will be truncated to that limit when read by the interpreter so longer file or path names will likely result in an error when the interpreter attempts to read them.
+<ON|OFF|image_file> - a string varval. Supply either the (case sensitive) strings ON or OFF or the file name (optionally to include the full path) of an image to be used as the mask image.
 
 **Note**: Acceptable formats for the image file are: PGM (p5), PPM (P6) and BMP (8 bpp or 24 bpp). No other options are allowed. If you supply a colour format image then the 'intensity' component of an HSI transform is calculated for each pixel as (R+G+B)/3 and this is thresholded to be an 'on' pixel if it is >127 and and 'off' pixel otherwise. The same threshold is used to binarise grey scale images. For a file name to be acceptable it must have a .pgm, .ppm or .bmp extension (case is not important here).
 
@@ -5364,9 +5392,7 @@ prv_mdf_set <image_file>
 
 This loads the supplied dark field corrections image and sets it as active for use with monochrome previewing.
 
-<image_file> - a string varval which evaluates to the name (optionally to include the full path) of the image to use. This must not contain white space. This string argument may be up to SCNFNAME_MAX bytes long (usually 4095 for POSIX or 259 bytes for older MS Windows systems).
-
-**Note**: If the argument is longer than SCNFNAME_MAX bytes it will be truncated to that limit when read by the interpreter so longer file or path names will likely result in an error when the interpreter attempts to read them.
+<image_file> - a string varval which evaluates to the name (optionally to include the full path) of the image to use.
 
 **Note**: The image must be of raw doubles mono format with its name ending in _y.dou (case is not important here) and be of the same dimensions as the preview image.
 
@@ -5378,9 +5404,7 @@ prv_mff_set <image_file>
 
 This loads the supplied flat field corrections file and sets it as active for use with monochrome previewing.
 
-<image_file> - a string varval which evaluates to the name (optionally to include the full path) of the image to use. This must not contain white space. This string argument may be up to SCNFNAME_MAX bytes long (usually 4095 for POSIX or 259 bytes for older MS Windows systems).
-
-**Note**: If the argument is longer than SCNFNAME_MAX bytes it will be truncated to that limit when read by the interpreter so longer file or path names will likely result in an error when the interpreter attempts to read them.
+<image_file> - a string varval which evaluates to the name (optionally to include the full path) of the image to use.
 
 **Note**: The image must be of raw doubles mono format with its name ending in _y.dou (case is not important here) and be of the same dimensions as the preview image.
 
@@ -5639,9 +5663,7 @@ save_path <image_full_save_path>
 
 This sets the absolute path name (the directory) for saving images and any files associated with them.
 
-<image_full_save_path> - a string varval specifying a directory path. It must not contain white space and must not include the file name - only the directory path. This string argument may be up to SCNFNAME_MAX bytes long (usually 4095 for POSIX or 259 bytes for older MS Windows systems).
-
-**Note**: Any argument longer than SCNFNAME_MAX bytes will be truncated to that limit when read by the interpreter so longer file or path names will likely result in an error when the interpreter attempts to read them.
+<image_full_save_path> - a string varval specifying a directory path. It must include the file name - only the directory path.
 
 **Note**: The <image_full_save_path> must contain at least one directory separator (/ or  depending on your OS) to be valid. The interpreter will automatically use the last separator found in your path to join the directory to the file name. You do not need to end the path with a slash; if you do, the resulting file path will contain a double slash (e.g., path//root_0001.bmp).". While this double slash may be handled correctly by your OS, it is cleaner and better practice to avoid the use of a terminal slash in case some OS or applications have difficulties with double slashes in path names.
 
@@ -5665,11 +5687,9 @@ save_root <image_name_root>
 
 This allows you to input the string used to construct the common part of file names generated when you grab an image with grab_image.
 
-<image_name_root> is a string varval specifying a string without white space which will be used to construct the file name of the saved image and any associated file (like an external header file for saving in raw doubles format). This string argument may be up to SCNFNAME_MAX bytes long (usually 4095 for POSIX or 259 bytes for older MS Windows systems).
+<image_name_root> is a string varval specifying a string which will be used to construct the file name of the saved image and any associated file (like an external header file for saving in raw doubles format).
 
-**Note**: If the argument is longer than SCNFNAME_MAX bytes it will be truncated to that limit when read by the interpreter so longer file or path names will likely result in an error when the interpreter attempts to read them.
-
-**Note**: This may include a path component if you want to store the image in a particular location but the path must not contain any white space. If you do this, avoid the use of a slash at the start of the <image_name_root> (that will be handled for you automatically by the interpreter).
+**Note**: This may include a path component if you want to store the image in a particular location. If you do this, avoid the use of a slash at the start of the <image_name_root> (that will be handled for you automatically by the interpreter).
 
 **Note**: The full file name of the saved image will be a combination of the <image_name_root> string, an integer number that increments with each image captured (and can be set or reset using the frame_number command, which see) and an extension chosen automatically depending on the format of the image to be saved (see the save_format command for details). Associated files (like external header files) will have the same basic name but with a modified extension appropriate to their type.
 
@@ -5707,7 +5727,7 @@ This causes the script to set the value of the system variable Condexp to 1 or 0
 
 ==, >=, >, <=, <, !=, &&, ||
 
-and these have the same meanings as the same logical comparator symbols in the C programming language (but bear in mind these operators act on the values resulting from any casting using the PCS casting rules rather than the values as literally typed in the PCS source).
+and these have the same meanings as the same comparison and logical operator symbols in the C programming language (but bear in mind these operators act on the values resulting from any casting using the PCS casting rules rather than the values as literally typed in the PCS source).
 
 <varval2> - a varval of any type.
 
@@ -5729,10 +5749,10 @@ set_condexp Condexp != Condexp
 
 will always be false and will result in the value of Condexp being set to value 0. In this way the script writer can manipulate the value of Condexp at will.
 
-**Note**: Because the comparator condition parameter is processed via the language's string variable evaluation engine, the operator symbol does not need to be a hardcoded constant. It may be supplied directly by a dynamic string variable, allowing for advanced runtime meta-programming and dynamic dispatch jump-table logic, for example:
+**Note**: Because the comparison operator parameter is processed via the language's string variable evaluation engine, the operator symbol does not need to be a hardcoded constant. It may be supplied directly by a dynamic string variable, allowing for advanced run-time operator selection and table-driven (dispatch table) logic, for example:
 
 ```pcs
-# Delimiter-free first-class string logic assignment
+# Delimiter-free assignment of an operator to a string variable
 def_var string logical_gate &&
 # Script dynamically adapts its tracking criteria mid-session
 do_if emergency_override_active
@@ -5930,7 +5950,7 @@ set_var <varname> <varval> [charpos]
 
 This assigns a value to a user-defined variable. This is symbolically equivalent to 'varname = varval'. The [charpos] option allows additional operations on string variables.
 
-<varname> - a character string constant representing the name of the variable whose value is to be set.
+<varname> - a string constant representing the name of the variable whose value you want to change. If this is an array member the index may be a variable or a constant.
 
 <varval> - a varval and is the value that is to be assigned to the variable specified in <varname>.
 
@@ -5947,7 +5967,7 @@ This assigns a value to a user-defined variable. This is symbolically equivalent
 
 **Note**: Thus the optional [charpos] argument allows you to extract a specific single character from the string of <varval> or return the length of that string. It serves no function for for other data types.
 
-* **Note**: The assignment equals (=) operation can also be done as an inline operation as part of the math_var command (which see).
+**Note**: The assignment equals (=) operation can also be done as an inline operation as part of the math_var command (which see).
 
 ### skip_frames
 
@@ -5999,7 +6019,7 @@ For texture the remaining arguments are: <height> <width> <tv> <gradenergy>
 
 **Note**: Arrays of integer type are given some special treatment to make the processing faster. This special treatment is as follows: Threshold values <=0 are treated as meaning 'do not apply any thresholding' and this therefore prevents you from applying a negative threshold. This limitation does not apply to float arrays where any threshold value is applied - positive or negative. Another special treatment for integer input is that those stats which require a histogram to be built, the histogram is made on 256 bins assuming the input pixel value range is 0 to 255 and any pixel value outside that range are excluded from the distribution calculations. These special circumstances exist so you can use the integer route for fast processing of video frames. If you want the full range of the inputs beyond this 8-bit span to be processed without these 8-bit assumptions then use a float array as input instead of integer.
 
-**Note**: The output variables may be of any type - all statistics are produced in double precision floating point maths but the PCS auto-casting rules will be applied if any of your receptor variables are of int or string type.
+**Note**: The output variables may be of any type - all statistics are produced in double precision floating point maths but the PCS automatic type-conversion rules will be applied if any of your receptor variables are of int or string type.
 
 **Note**: You must supply at least as many arguments as you need. If you supply the maximum number (14) any unused arguments will be ignored. If you supply too few, the script will terminate due to a run-time error or it will not get past the script check phase.
 
@@ -6079,7 +6099,7 @@ sub_var <varname> <varval>
 
 This subtracts a value from a user-defined variable.
 
-<varname> - The name of the variable whose value you want to change
+<varname> - a string constant representing the name of the variable whose value you want to change. If this is an array member the index may be a variable or a constant.
 
 <varval> - The value (or variable containing the value) you want to subtract from <varname>.
 
@@ -6286,7 +6306,7 @@ undef_actuator <act_id>
 
 This undefines (frees) an actuator definition. This clears all data associated with an actuator such that it cannot be used in any way after it is undefined. You may re-define it in order to use it (using def_actuator) but it will then be created in the completely nascent state (unhomed, step count invalid, requiring all pins to be re-defined, etc.).
 
-<act_id> - This is a string that uniquely identifies the actuator. It may be one of 2 things:
+<act_id> - This is a string varval that uniquely identifies the actuator. It may be one of 2 things:
 
 1. The name of an extant actuator
 2. The word CurrAct
@@ -6313,7 +6333,7 @@ This destroys a user-defined variable (including an array) and deletes any infor
 
 <varname> - a string constant defining the name of the variable or array to be destroyed. This is case sensitive and must pertain to a extant user-defined variable or array (not a system variable).
 
-**Note**: This command works for arrays of size > 1 as well as single variables. When operating on an array only supply the base name and do not use dereferencing brackets. This is the only occasion, other than with def_var, where an array of size > 1 can (and must) be used without dereferencing brackets.
+**Note**: This command works for arrays of size > 1 as well as single variables. When operating on an array only supply the base name and do not use indexing brackets. This is the only occasion, other than with def_var, where an array of size > 1 can (and must) be used without indexing brackets.
 
 **Note**: This allows you to use system resources (in particular, RAM) more efficiently by giving variables temporally limited scope. Bear in mind, however, that for the duration in which a variable exists it will always have global scope. For mote details about variable scope rules see p.39 . For example you can create a set of temporary variables to act as 'arguments' to pass values to a function that expects those variables and then undefine those variables at the end of the function just before the function returns. Alternatively you can define a set of variables at the beginning of a function to act as temporary working variables and then undefine them just before you return from the function. However, unlike in other languages, these temporary variables are not 'automatic' or limited in global scope. You can also define a large array for reading in data and then undefine that array when it is no longer needed. It will be entirely up to the PCS programmer to establish and stick to a valid protocol for defining, using and destroying those variables.
 
@@ -6381,17 +6401,23 @@ Set the end-point coordinates of an XY scan performed by the command xyzs_scan (
 
 <coord_y> - a varval of type float and must be non-negative (>= 0.0). It is the Y coordinate for the end of the scan.
 
-**Note**: All coordinates are expected to be supplied in either calibrated units (if you set act_unit to > 0 for steppers) or in atomic steps (1/maxmsdenom microsteps). Positions are measured from 0 (= the homed position) and no negative values are allowed. Because a stepper motor can only travel in steps of a minimum of 1/msdenom microsteps, this means that whatever values you supply here for distances and positions will be rounded to the nearest *onestep* value (see p.97). For example, when using atomic steps, if you set <coord_x> to 15 when maxmsdenom in 256 and msdenom is 8 (giving a onestep value of 256/8 = 32) then this will result in an effective <coord_x> of 0 because (uint32_t)(0.5 + (15.0 / 32.0)) = 0. However if you set <coord_x> = 16 then the effective value will be 1 because (uint32_t)(0.5 + (16.0 / 32.0)) = 1.
+**Note**: All coordinates are expected to be supplied in either calibrated units (if you set act_unit to > 0 for steppers) or in atomic steps (1/maxmsdenom microsteps). Positions are measured from 0 (= the homed position) and no negative values are allowed. Because a stepper motor can only travel in steps of a minimum of 1/msdenom microsteps, this means that whatever values you supply here for distances and positions will be rounded to the nearest *onestep* value (see p.99). For example, when using atomic steps, if you set <coord_x> to 15 when maxmsdenom in 256 and msdenom is 8 (giving a onestep value of 256/8 = 32) then this will result in an effective <coord_x> of 0 because (uint32_t)(0.5 + (15.0 / 32.0)) = 0. However if you set <coord_x> = 16 then the effective value will be 1 because (uint32_t)(0.5 + (16.0 / 32.0)) = 1.
 
 ### xyzs_process
 
 xyzs_process <progname> [<arg1> ...]
 
-Spawn an external non-blocking command during an XY scan. This is similar to execute_daemon but is run at every step of an automated XY scan run by the command xyzs_scan. You must issue this command at least once before issuing xyzs_scan but it you do not want any processes to run on the scanned images you may use NULL (case sensitive) as your <progrname> argument.
+Spawn an external non-blocking command during an XY scan. This is similar to execute_daemon but is run at every step of an automated XY scan run by the command xyzs_scan. You must issue this command at least once before issuing xyzs_scan but if you do not want any processes to run on the scanned images you may use NULL (case sensitive) as your <progname> argument.
 
-<programe> - a string which is the name of the executable file of the command to pass to the command processor. Alternatively supply NULL if you do not want any process to run on your scanned images.
+<progname> - a string which is the name of the executable file of the command to pass to the command processor. Alternatively supply NULL if you do not want any process to run on your scanned images.
 
-[<arg1> ...] - an optional list of arguments for the program to be executed. If any of the arguments to be passed is the name of the most recently saved image then this must be specified within the argument list as '[img]' (without the quote marks) and the PARDUS script interpreter will replace that with the name of the last scanned image (this will be the full path name). If tissue content thresholding is active and no image was captured due to lack of tissue content then the [img] symbol will be replaced with NoTissue so your external program should check for this specific string (if it is expecting an image file name) to decide what to do.
+[<arg1> ...] - an optional list of arguments for the program to be executed. If any of the arguments to be passed is the name of the most recently saved image then this must be specified within the argument list as [img] (with the square brackets but without any quote marks) and the PARDUS script interpreter will replace that with the name of the last scanned image (this will be the full path name). If tissue content thresholding is active and no image was captured due to lack of tissue content then the [img] symbol will be replaced with NoTissue so your external program should check for this specific string (if it is expecting an image file name) to decide what to do.
+
+**Note**: If the <progname> or any of the arguments to be passed contain spaces enclose them in quotation marks. Single quotes ('...') keep everything inside literally and are recommended, especially for MS Windows paths, as unquoted backslashes are removed. Use double quotes if the text contains an apostrophe. No shell is used, so pipes (|), redirection (>), wildcards (*), ~ and environment variables are not interpreted.
+
+For example:
+
+xyzs_process 'C:Program FilesMyTooltool.exe' 'My Images/run1.pgm'
 
 **Note**: For more details on the rules see execute_daemon.
 
@@ -6440,7 +6466,7 @@ Set the start point coordinates for an XY scan performed by the command xyzs_sca
 
 <coord_z> - a varval of type float and must be non-negative (>= 0.0). It is the Z coordinate for the end of the scan.
 
-**Note**: All coordinates are expected to be supplied in either calibrated units (if you set act_unit to > 0 for steppers) or in atomic steps (1/maxmsdenom microsteps). Positions are measured from 0 (= the homed position) and no negative values are allowed. Because a stepper motor can only travel in steps of a minimum of 1/msdenom microsteps, this means that whatever values you supply here for distances and positions will be rounded to the nearest *onestep* value (see p.97). For example, when using atomic steps, if you set <coord_x> to 15 when maxmsdenom in 256 and msdenom is 8 (giving a onestep value of 256/8 = 32) then this will result in an effective <coord_x> of 0 because (uint32_t)(0.5 + (15.0 / 32.0)) = 0. However if you set <coord_x> = 16 then the effective value will be 1 because (uint32_t)(0.5 + (16.0 / 32.0)) = 1.
+**Note**: All coordinates are expected to be supplied in either calibrated units (if you set act_unit to > 0 for steppers) or in atomic steps (1/maxmsdenom microsteps). Positions are measured from 0 (= the homed position) and no negative values are allowed. Because a stepper motor can only travel in steps of a minimum of 1/msdenom microsteps, this means that whatever values you supply here for distances and positions will be rounded to the nearest *onestep* value (see p.99). For example, when using atomic steps, if you set <coord_x> to 15 when maxmsdenom in 256 and msdenom is 8 (giving a onestep value of 256/8 = 32) then this will result in an effective <coord_x> of 0 because (uint32_t)(0.5 + (15.0 / 32.0)) = 0. However if you set <coord_x> = 16 then the effective value will be 1 because (uint32_t)(0.5 + (16.0 / 32.0)) = 1.
 
 ### xyzs_stepsize
 
@@ -6458,7 +6484,7 @@ Set the width and height for each move in an XY scan performed by the command xy
 
 **Note**: The value you set for all of these arguments must be >= 1.0e-3 to satisfy the syntax checker even if you do not intend to scan along a particular axis. For example, the value you supply for <size_z> will never be used if you are not doing any Z slices above and below the current Z position (see the command xyzs_semino_z).
 
-**Note**: All step size distances are expected to be supplied in either calibrated units (if you set act_unit to >0 for steppers) or in atomic steps (1/maxmsdenom microsteps). Positions are measured from 0 (= the homed position) and no negative values are allowed. Because a stepper motor can only travel in steps of a minimum of 1/msdenom microsteps, this means that whatever values you supply here for distances and positions will be rounded to the nearest *onestep* value (see p.97). For example, when using atomic steps, if you set <size_x> to 15 when maxmsdenom in 256 and msdenom is 8 (giving a onestep value of 256/8 = 32) then this will result in an effective <size_x> of 0 because (uint32_t)(0.5 + (15.0 / 32.0)) = 0. However if you set <size_x> = 16 then the effective value will be 1 because (uint32_t)(0.5 + (16.0 / 32.0)) = 1.
+**Note**: All step size distances are expected to be supplied in either calibrated units (if you set act_unit to >0 for steppers) or in atomic steps (1/maxmsdenom microsteps). Positions are measured from 0 (= the homed position) and no negative values are allowed. Because a stepper motor can only travel in steps of a minimum of 1/msdenom microsteps, this means that whatever values you supply here for distances and positions will be rounded to the nearest *onestep* value (see p.99). For example, when using atomic steps, if you set <size_x> to 15 when maxmsdenom in 256 and msdenom is 8 (giving a onestep value of 256/8 = 32) then this will result in an effective <size_x> of 0 because (uint32_t)(0.5 + (15.0 / 32.0)) = 0. However if you set <size_x> = 16 then the effective value will be 1 because (uint32_t)(0.5 + (16.0 / 32.0)) = 1.
 
 ### yuyv_bias
 

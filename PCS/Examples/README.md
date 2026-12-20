@@ -94,6 +94,9 @@ Demonstrates the use of trackers in PCS. Requires connection to a pardserver and
 ## unicode_dashboard.pcs
 Demonstrates how to build simple graphical feedback controls in the scripe console.
 
+## utf8_summator.pcs
+A more complete and functional UTF8 graphics interface in the form of a simple addition calculator. Shows how to do print-in-place updates to a UTF8 table cell and a bottom line user prompt. Also shows how to get user input, use colours, and so forth.
+
 ## Wiener_filter.pcs
 Demonstrates the use of complex arithmetic, array operations and Fourier operations in PCS by implementing a simplified Wiener filter on a small image array hard coded into the script. The program convolves the image then de-convolves it via the simplified Wiener filter. All output is via text rather than graphical images for this small demo. See the main PARDUS Codeberg repo for a more advanced graphical deconvolution example.
 

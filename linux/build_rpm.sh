@@ -81,7 +81,14 @@ printf '%s\n' \
   '[ -f "pardclient.png" ] && install -Dm644 "pardclient.png" %{buildroot}%{_datadir}/icons/hicolor/48x48/apps/pardus.png' \
   '[ -f "dove.png" ]       && install -Dm644 "dove.png"       %{buildroot}%{_datadir}/icons/hicolor/96x96/mimetypes/application-x-pardus-dove.png' \
   '' \
+  '[ -f "pcs_logo.svg" ] && install -Dm644 "pcs_logo.svg" %{buildroot}%{_datadir}/icons/hicolor/scalable/mimetypes/text-x-pardus-pcs.svg' \
+  'for size in 16 24 32 48 64 128 256 512; do' \
+  '    [ -f "pcs_icon_${size}.png" ] && install -Dm644 "pcs_icon_${size}.png" %{buildroot}%{_datadir}/icons/hicolor/${size}x${size}/mimetypes/text-x-pardus-pcs.png' \
+  'done' \
+  '' \
   'install -dm755 %{buildroot}%{_datadir}/applications %{buildroot}%{_datadir}/mime/packages' \
+  '' \
+  'printf "%s\n" '\''<?xml version="1.0" encoding="UTF-8"?>'\'' '\''<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">'\'' '\''  <mime-type type="text/x-pardus-pcs">'\'' '\''    <comment>Pardus Command Script</comment>'\'' '\''    <sub-class-of type="text/plain"/>'\'' '\''    <glob pattern="*.pcs"/>'\'' '\''    <icon name="text-x-pardus-pcs"/>'\'' '\''  </mime-type>'\'' '\''</mime-info>'\'' > %{buildroot}%{_datadir}/mime/packages/text-x-pardus-pcs.xml' \
   '' \
   'printf "%s\n" "[Desktop Entry]" "Type=Application" "Name=PardClient" "Comment=Pard GTK4 Client" "Exec=/usr/bin/pardclient" "Icon=pardus" "Terminal=false" "StartupWMClass=pardclient" "Categories=Science;Engineering;Network;Utility;" > %{buildroot}%{_datadir}/applications/pardus.desktop' \
   '' \
@@ -101,6 +108,9 @@ printf '%s\n' \
   '%{_datadir}/mime/packages/application-x-pardus-dove.xml' \
   '%{_datadir}/icons/hicolor/48x48/apps/pardus.png' \
   '%{_datadir}/icons/hicolor/96x96/mimetypes/application-x-pardus-dove.png' \
+  '%{_datadir}/mime/packages/text-x-pardus-pcs.xml' \
+  '%{_datadir}/icons/hicolor/scalable/mimetypes/text-x-pardus-pcs.svg' \
+  '%{_datadir}/icons/hicolor/*/mimetypes/text-x-pardus-pcs.png' \
   '%config(noreplace) %{_sysconfdir}/pardus/pardserver.config' \
   '%config(noreplace) %{_sysconfdir}/pardus/pardusers.txt' \
   '%config(noreplace) %{_sysconfdir}/pardus/pcscli.cfg' \

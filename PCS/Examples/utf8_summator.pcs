@@ -1,0 +1,579 @@
+Pardus pcs 1
+
+################################################################################
+# SPDX-License-Identifier: CC0-1.0
+# Author: Dr P. J. Tadrous (Pardus Project)
+# License: CC0 1.0 Universal (Public Domain Dedication)
+# To the extent possible under law, the author(s) have waived all copyright and
+# related or neighbouring rights to this file.
+# Deed: https://creativecommons.org/publicdomain/zero/1.0/
+# Provided "AS IS", without warranty of any kind.
+################################################################################
+
+################################################################################
+# utf8_summator.pcs
+#
+# A simple two-number summator that demonstrates the correct use of UTF-8
+# box-drawing graphics in PCS:
+#
+#  - The table is drawn ONCE at the start (sequential print_value, newline
+#    mode) and is never cleared or re-printed afterwards.
+#  - From then on ONLY numbers are written, each one preceded by its own
+#    print_cursor <X cols from left> <Y lines from bottom> and followed by a
+#    print_value in fmt 0 (no newline, no overwrite-line, no debug prefix).
+#  - Every string that is printed in place is padded with spaces so that it
+#    fully overprints whatever was there before.
+#  - The prompt always lives on its own completed line (Y = 1, with a spare empty
+#    line beneath it) and is overprinted in place, so the screen never scrolls.
+#
+# NOTE: UTF-8 box characters take 3 bytes each and a single argument is limited
+# to 64 bytes, so every character is appended with cat_char (code point) in
+# small steps instead of being typed in long literal strings.
+#
+# Layout (Y = lines up from the bottom of the print area):
+#
+#   Y7  ╔════════════════════════════════════════════════════════╗
+#   Y6  ║                Example UTF8 Calculator                 ║
+#   Y5  ╠══════════════════╦══════════════════╦══════════════════╣
+#   Y4  ║ Number A         ║ Number B         ║ Summation        ║
+#   Y3  ║ 0                ║ 0                ║ 0                ║
+#   Y2  ╚══════════════════╩══════════════════╩══════════════════╝
+#   Y1  Enter value A followed by [Enter]:
+#   Y0  (spare empty line - never printed to)
+#
+# Keyboard input is isolated in read_line (poll_user ON ON).
+# The console must be at least 75 columns wide (the longest in-place line).
+################################################################################
+verbosity 1
+
+#### Geometry ##################################################################
+#define CELL_W 18          # inner width of one cell (characters)
+#define INNER_W 56         # inner width of the whole table (3*18 + 2 dividers)
+#define CELL_A_X 1         # first inner column of cell A
+#define CELL_B_X 20        # first inner column of cell B
+#define CELL_C_X 39        # first inner column of the Summation cell
+#define ROW_VAL_Y 3        # line (from bottom) holding the numeric values
+#define PROMPT_Y 1         # prompt line (from bottom); Y=0 is a spare empty line below it
+#define INPUT_X 35         # column just after "Enter value A followed by [Enter]: "
+#define PROMPT_W 75        # total width the prompt line is padded to
+#define MSG_W 40           # width of the text printed at INPUT_X (PROMPT_W - INPUT_X)
+
+#### Colours (R G B, each 0..255) ##############################################
+#define BRD_R 255          # table border: orange
+#define BRD_G 140
+#define BRD_B 0
+#define TTL_R 255          # title text: yellow
+#define TTL_G 230
+#define TTL_B 0
+#define HDR_R 0            # cell headings: cyan
+#define HDR_G 220
+#define HDR_B 255
+#define VAL_R 255          # cell values: white
+#define VAL_G 255
+#define VAL_B 255
+#define PRM_R 200          # prompt text: light grey
+#define PRM_G 200
+#define PRM_B 200
+#define GRN_R 0            # accepted number: green
+#define GRN_G 255
+#define GRN_B 0
+#define RED_R 255          # error message: red
+#define RED_G 40
+#define RED_B 40
+
+#### Global variables (all PCS variables are global) ###########################
+def_var string pd_s _               # general work string that gets printed
+def_var int pd_target 1             # width that pd_s is padded to
+def_var string pd_lenstr 0          # strlen of pd_s as text
+def_var int pd_len 0                # strlen of pd_s as an integer
+def_var int rc_n 1                  # repeat count for rep_hbar / rep_pad
+def_var int rc_i 0                  # loop counter for rep_hbar / rep_pad
+def_var string hc_text _            # heading text for print_hdr_cell
+def_var int hc_fmt 0                # print_value fmt for the border that closes a heading
+def_var float sc_val 0.0            # value to be shown by show_cell
+def_var int sc_x 1                  # column at which show_cell prints
+def_var string prompt_txt _         # "Enter value ? followed by [Enter]: "
+def_var string gn_letter _          # "A" or "B"
+def_var float gn_val 0.0            # number read from the user
+def_var string pp_text _            # prompt text held while the line is blanked
+def_var string rl_s 0               # raw text typed by the user
+def_var string rl_lenstr 0          # strlen of rl_s as text
+def_var int rl_len 0                # strlen of rl_s as an integer
+def_var int nv_i 0                  # number validator: scan position
+def_var int nv_n 0                  # number validator: text length
+def_var int nv_c 0                  # number validator: current character code
+def_var int nv_cnt 0                # number validator: digit count
+def_var int nv_d 0                  # number validator: 1 if nv_c is a digit
+def_var int nv_e 0                  # number validator: scratch flag
+def_var int gn_ok 0                 # 1 = valid number received
+def_var float val_a 0.0
+def_var float val_b 0.0
+def_var float val_sum 0.0
+def_var int quit_flag 0
+def_var int running 1
+
+################################################################################
+def_func main
+  do_if CLImode
+    print_graphics ON                # square font, no line gap (CLI mode)
+  enddo
+
+  call_func draw_table               # the ONLY time table graphics are printed
+  call_func reset_cells              # put the initial 0 in each cell
+
+  set_var running 1
+  loop_while running
+
+    # ---- Number A ----
+    set_str gn_letter A
+    call_func build_entry_prompt
+    call_func get_number
+    set_var val_a gn_val
+    set_var sc_val val_a
+    set_var sc_x CELL_A_X
+    call_func show_cell
+
+    # ---- Number B ----
+    set_str gn_letter B
+    call_func build_entry_prompt
+    call_func get_number
+    set_var val_b gn_val
+    set_var sc_val val_b
+    set_var sc_x CELL_B_X
+    call_func show_cell
+
+    # ---- Wait for the user, then sum ----
+    set_str pd_s Hit enter to see the result!
+    call_func print_prompt
+    call_func read_line
+
+    set_var val_sum val_a
+    add_var val_sum val_b
+    set_var sc_val val_sum
+    set_var sc_x CELL_C_X
+    call_func show_cell
+
+    # ---- Go again or quit? ----
+    set_str pd_s Press enter to go again or 'q' to quit:
+    add_var pd_s Space
+    call_func print_prompt
+    call_func read_line
+    set_condexp rl_s == q
+    set_var quit_flag Condexp
+    set_condexp rl_s == Q
+    add_var quit_flag Condexp
+    do_if quit_flag
+      set_var running 0
+    else
+      call_func reset_cells
+    enddo
+  endloop
+
+  # Overprint the prompt line with a farewell (final newline frees the shell prompt)
+  set_str pd_s Goodbye!
+  set_var pd_target PROMPT_W
+  call_func pad_string
+  print_colour PRM_R PRM_G PRM_B
+  print_cursor 0 PROMPT_Y
+  print_value pd_s 2
+  print_graphics OFF
+return
+
+################################################################################
+# Draw the whole table once, top to bottom, followed by the blank prompt line.
+################################################################################
+def_func draw_table
+
+  # ---- Top border: ╔═...═╗ ----
+  set_str pd_s
+  cat_char pd_s U+2554               # ╔
+  set_var rc_n INNER_W
+  call_func rep_hbar
+  cat_char pd_s U+2557               # ╗
+  print_colour BRD_R BRD_G BRD_B
+  print_value pd_s 2
+
+  # ---- Title bar: ║  Example UTF8 Calculator  ║ ----
+  set_str pd_s
+  cat_char pd_s U+2551               # ║
+  print_colour BRD_R BRD_G BRD_B
+  print_value pd_s 0
+
+  set_str pd_s
+  set_var rc_n 16
+  call_func rep_pad
+  cat_str pd_s Example UTF8 Calculator
+  set_var rc_n 17
+  call_func rep_pad
+  print_colour TTL_R TTL_G TTL_B
+  print_value pd_s 0
+
+  set_str pd_s
+  cat_char pd_s U+2551               # ║
+  print_colour BRD_R BRD_G BRD_B
+  print_value pd_s 2
+
+  # ---- Divider under the title: ╠═..═╦═..═╦═..═╣ ----
+  set_str pd_s
+  cat_char pd_s U+2560               # ╠
+  set_var rc_n CELL_W
+  call_func rep_hbar
+  cat_char pd_s U+2566               # ╦
+  call_func rep_hbar
+  cat_char pd_s U+2566               # ╦
+  call_func rep_hbar
+  cat_char pd_s U+2563               # ╣
+  print_colour BRD_R BRD_G BRD_B
+  print_value pd_s 2
+
+  # ---- Heading line: ║ Number A ║ Number B ║ Summation ║ ----
+  set_str pd_s
+  cat_char pd_s U+2551               # ║
+  print_colour BRD_R BRD_G BRD_B
+  print_value pd_s 0
+
+  set_str hc_text Number A
+  set_var hc_fmt 0
+  call_func print_hdr_cell
+  set_str hc_text Number B
+  set_var hc_fmt 0
+  call_func print_hdr_cell
+  set_str hc_text Summation
+  set_var hc_fmt 2                   # last one ends the line
+  call_func print_hdr_cell
+
+  # ---- Value line (blank cells; numbers are added later with print_cursor) ----
+  set_str pd_s
+  cat_char pd_s U+2551               # ║
+  set_var rc_n CELL_W
+  call_func rep_pad
+  cat_char pd_s U+2551               # ║
+  call_func rep_pad
+  cat_char pd_s U+2551               # ║
+  call_func rep_pad
+  cat_char pd_s U+2551               # ║
+  print_colour BRD_R BRD_G BRD_B
+  print_value pd_s 2
+
+  # ---- Bottom border: ╚═..═╩═..═╩═..═╝ ----
+  set_str pd_s
+  cat_char pd_s U+255A               # ╚
+  set_var rc_n CELL_W
+  call_func rep_hbar
+  cat_char pd_s U+2569               # ╩
+  call_func rep_hbar
+  cat_char pd_s U+2569               # ╩
+  call_func rep_hbar
+  cat_char pd_s U+255D               # ╝
+  print_colour BRD_R BRD_G BRD_B
+  print_value pd_s 2
+
+  # ---- Prompt line: printed once as a blank, newline-terminated line so that it
+  # is a completed line that print_cursor can address (Y = PROMPT_Y). The empty
+  # line left beneath it (Y = 0) is never printed to; it absorbs the final
+  # newline so nothing ever scrolls. ----
+  set_str pd_s
+  set_var pd_target PROMPT_W
+  call_func pad_string
+  print_colour PRM_R PRM_G PRM_B
+  print_value pd_s 2
+return
+
+################################################################################
+# Print one heading cell followed by the closing border (used by draw_table).
+# Input: hc_text = heading, hc_fmt = print_value fmt for the closing border.
+################################################################################
+def_func print_hdr_cell
+  set_str pd_s
+  add_var pd_s Space
+  add_var pd_s hc_text
+  set_var pd_target CELL_W
+  call_func pad_string
+  print_colour HDR_R HDR_G HDR_B
+  print_value pd_s 0
+
+  set_str pd_s
+  cat_char pd_s U+2551               # ║
+  print_colour BRD_R BRD_G BRD_B
+  print_value pd_s hc_fmt
+return
+
+################################################################################
+# Print the number sc_val into the value line at column sc_x. Padded to the
+# full cell width so any previous number is completely overprinted.
+################################################################################
+def_func show_cell
+  set_str pd_s
+  add_var pd_s Space
+  add_var pd_s sc_val
+  set_var pd_target CELL_W
+  call_func pad_string
+  print_colour VAL_R VAL_G VAL_B
+  print_cursor sc_x ROW_VAL_Y
+  print_value pd_s 0
+return
+
+# Reset all three cells to 0 (numbers only, no table graphics).
+def_func reset_cells
+  set_var sc_val 0.0
+  set_var sc_x CELL_A_X
+  call_func show_cell
+  set_var sc_x CELL_B_X
+  call_func show_cell
+  set_var sc_x CELL_C_X
+  call_func show_cell
+return
+
+################################################################################
+# Build "Enter value <gn_letter> followed by [Enter]: " (35 characters, which is
+# why INPUT_X is 35). Brackets and colon are added by code point to keep them
+# clear of any variable-index syntax.
+################################################################################
+def_func build_entry_prompt
+  set_str prompt_txt Enter value
+  add_var prompt_txt Space
+  add_var prompt_txt gn_letter
+  add_var prompt_txt Space
+  cat_str prompt_txt followed by
+  add_var prompt_txt Space
+  cat_char prompt_txt 91             # [
+  cat_str prompt_txt Enter
+  cat_char prompt_txt 93             # ]
+  cat_char prompt_txt 58             # :
+  add_var prompt_txt Space
+return
+
+################################################################################
+# Keep asking until the user supplies a valid number; result in gn_val.
+#  valid   -> green echo beside the prompt for 0.5 s, then return
+#  invalid -> red error beside the prompt for 1 s, refresh prompt, ask again
+################################################################################
+def_func get_number
+  set_var gn_ok 0
+  set_condexp gn_ok == 0
+  loop_while Condexp
+
+    # Overprint the prompt line (this also wipes any previous echo/error)
+    set_str pd_s
+    add_var pd_s prompt_txt
+    call_func print_prompt
+
+    # Read a line of text (waits until one has been entered) and validate it
+    call_func read_line
+    call_func check_number
+
+    do_if gn_ok
+      set_str pd_s
+      add_var pd_s gn_val
+      print_colour GRN_R GRN_G GRN_B
+      call_func print_at_input
+      sleep 0.5
+    else
+      set_str pd_s Error - this is not a number. Try again.
+      print_colour RED_R RED_G RED_B
+      call_func print_at_input
+      sleep 1
+    enddo
+
+    set_condexp gn_ok == 0
+  endloop
+return
+
+# Validates the text in rl_s by hand (so it works the same in the GUI and in
+# pcs-cli): [+-] digits [. digits] [e|E [+-] 1-2 digits], at least one mantissa
+# digit, nothing left over, at most 30 characters. Sets gn_ok = 1 and loads
+# gn_val only when the text is a valid number; the cast is then guaranteed safe.
+def_func check_number
+  set_var gn_ok 1
+  set_var rl_lenstr rl_s -1
+  set_var nv_n rl_lenstr
+  set_var nv_i 0
+  set_condexp nv_n > 30
+  do_if Condexp
+    set_var gn_ok 0
+  enddo
+  call_func nv_sign
+  set_var nv_cnt 0
+  call_func nv_digits
+  call_func nv_peek
+  set_condexp nv_c == 46             # .
+  do_if Condexp
+    add_var nv_i 1
+    call_func nv_digits
+  enddo
+  set_condexp nv_cnt == 0            # no mantissa digits at all
+  do_if Condexp
+    set_var gn_ok 0
+  enddo
+  call_func nv_peek
+  set_condexp nv_c == 101            # e
+  set_var nv_e Condexp
+  set_condexp nv_c == 69             # E
+  add_var nv_e Condexp
+  do_if nv_e
+    add_var nv_i 1
+    call_func nv_sign
+    set_var nv_cnt 0
+    call_func nv_digits
+    set_condexp nv_cnt == 0
+    do_if Condexp
+      set_var gn_ok 0
+    enddo
+    set_condexp nv_cnt > 2           # keeps the value well inside float range
+    do_if Condexp
+      set_var gn_ok 0
+    enddo
+  enddo
+  set_condexp nv_i < nv_n            # unconsumed characters
+  do_if Condexp
+    set_var gn_ok 0
+  enddo
+  do_if gn_ok
+    set_var gn_val rl_s
+  enddo
+return
+
+# nv_c = character code at nv_i of rl_s (0 beyond the end).
+def_func nv_peek
+  set_var nv_c 0
+  set_condexp nv_i < nv_n
+  do_if Condexp
+    eval_char rl_s nv_i nv_c
+  enddo
+return
+
+# nv_d = 1 if nv_c is an ASCII digit.
+def_func nv_isdig
+  set_condexp nv_c >= 48
+  set_var nv_d Condexp
+  set_condexp nv_c <= 57
+  add_var nv_d Condexp
+  set_condexp nv_d == 2
+  set_var nv_d Condexp
+return
+
+# Consume digits, counting them in nv_cnt.
+def_func nv_digits
+  call_func nv_peek
+  call_func nv_isdig
+  loop_while nv_d
+    add_var nv_cnt 1
+    add_var nv_i 1
+    call_func nv_peek
+    call_func nv_isdig
+  endloop
+return
+
+# Consume an optional + or -.
+def_func nv_sign
+  call_func nv_peek
+  set_condexp nv_c == 43
+  set_var nv_e Condexp
+  set_condexp nv_c == 45
+  add_var nv_e Condexp
+  do_if nv_e
+    add_var nv_i 1
+  enddo
+return
+
+################################################################################
+# Keyboard input: poll_user with wait = ON and return = ON blocks until the user
+# has typed text AND pressed Return. The text is read into a STRING variable
+# (validated by check_number) rather than straight into a number.
+# In pcs-cli, print_graphics is switched off only while waiting for the keyboard.
+################################################################################
+
+# Block until the user has typed text and pressed Return; result in rl_s.
+# (Used for the numbers and for the Enter-only prompts; an empty or invalid
+# entry for a number is simply rejected by check_number.)
+def_func read_line
+  set_str rl_s
+  do_if CLImode
+    print_graphics OFF               # CLI: graphics mode switches off the terminal's normal blocking/echo
+  enddo
+  poll_user ON ON rl_s
+  do_if CLImode
+    print_graphics ON
+  enddo
+return
+
+################################################################################
+# Printing helpers for the prompt line (Y = PROMPT_Y)
+################################################################################
+
+# Print the prompt text in pd_s at the start of the prompt line. First the whole
+# line is blanked (padded to PROMPT_W, wiping any old prompt, echo or typed text),
+# then the UNPADDED prompt is printed so that the terminal cursor is left right
+# after it, which is where the user's typing will be echoed in pcs-cli.
+def_func print_prompt
+  set_var pp_text pd_s
+  set_str pd_s
+  set_var pd_target PROMPT_W
+  call_func pad_string
+  print_colour PRM_R PRM_G PRM_B
+  print_cursor 0 PROMPT_Y
+  print_value pd_s 0
+  set_var pd_s pp_text
+  print_cursor 0 PROMPT_Y
+  print_value pd_s 0
+return
+
+# Print pd_s beside the prompt (column INPUT_X), padded to MSG_W, in whatever
+# print colour the caller has just set.
+def_func print_at_input
+  set_var pd_target MSG_W
+  call_func pad_string
+  print_cursor INPUT_X PROMPT_Y
+  print_value pd_s 0
+return
+
+################################################################################
+# String helpers
+################################################################################
+
+# Append spaces to pd_s until it is pd_target characters long (ASCII only,
+# because strlen counts bytes; no-op if already long enough).
+def_func pad_string
+  set_var pd_lenstr pd_s -1          # negative charpos: text of strlen(pd_s)
+  set_var pd_len pd_lenstr
+  set_condexp pd_len < pd_target
+  loop_while Condexp
+    add_var pd_s Space
+    add_var pd_len 1
+    set_condexp pd_len < pd_target
+  endloop
+return
+
+# Append rc_n copies of ═ (U+2550) to pd_s.
+def_func rep_hbar
+  set_var rc_i 0
+  set_condexp rc_i < rc_n
+  loop_while Condexp
+    cat_char pd_s U+2550             # ═
+    add_var rc_i 1
+    set_condexp rc_i < rc_n
+  endloop
+return
+
+# Append rc_n spaces to pd_s.
+def_func rep_pad
+  set_var rc_i 0
+  set_condexp rc_i < rc_n
+  loop_while Condexp
+    cat_char pd_s 32
+    add_var rc_i 1
+    set_condexp rc_i < rc_n
+  endloop
+return
+
+exit
+
+Expected appearance after entering A = 12.5 and B = 7 (before the final prompt):
+
+╔════════════════════════════════════════════════════════╗
+║                Example UTF8 Calculator                 ║
+╠══════════════════╦══════════════════╦══════════════════╣
+║ Number A         ║ Number B         ║ Summation        ║
+║ 12.5             ║ 7                ║ 19.5             ║
+╚══════════════════╩══════════════════╩══════════════════╝
+Press enter to go again or 'q' to quit

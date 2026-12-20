@@ -10,44 +10,121 @@ Pardus pcs 1
 ################################################################################
 verbosity 3
 
-# PCS script to illustrate jump table functionality
-# Non-local jumps
+# PCS script to illustrate run-time selected control flow (v2)
+#   1. Jump table dispatch (goto through an array of labels)
+#   2. Non-local goto to a handler label HELD IN A VARIABLE (stack unwinding)
+#   3. Computed call_func with numeric function names
+#   4. Computed goto with numeric labels
+#   5. Late-bound operators (one set_condexp line, six meanings)
+#   6. Late-bound data type (one def_var line, two types)
+#   7. Jumping INTO the middle of loop_while and do_if blocks
 
 # --- SETUP ---
 def_array string States 3 IDLE
 set_str States[1] SCANNING
 set_str States[2] ERROR_RECOVERY
 
+def_var string Handler soft_recovery
 def_var int CurrentState 0
 def_var int Iterations 0
+def_var int FailAt 3
 def_var string msg _
+
+def_var int FnNum 100
+def_var int FnIdx 0
+def_var int LblNum 200
+def_var int LblIdx 0
+
+def_array string Ops 6 ==
+set_str Ops[1] >
+set_str Ops[2] <
+set_str Ops[3] !=
+set_str Ops[4] &&
+set_str Ops[5] ||
+def_var int NOps 6
+def_var int OpIdx 0
+def_var int ValA 0
+def_var int ValB 0
+
+def_var string TypeStr int
+def_var int Cnt 0
 
 # --- MAIN ENGINE ---
 def_func main
-    set_str msg Starting AI Pattern Demo
+    set_str msg ===== 1. Jump table: normal dispatch through the States array =====
     print_value msg 2
-
-    # State 0: IDLE
     set_var CurrentState 0
     call_func State_Handler
 
-    # State 1: SCANNING
-    set_var CurrentState 1
-    call_func State_Handler
+    set_str msg ===== 2. Non-local goto, handler label held in a variable: soft =====
+    print_value msg 2
+    set_str Handler soft_recovery
+    set_var FailAt 3
+    call_func Run_Scenario
+
+    set_str msg ===== 2b. Same code, different handler label and failure depth: hard =====
+    print_value msg 2
+    set_str Handler hard_recovery
+    set_var FailAt 2
+    call_func Run_Scenario
+
+    set_str msg ===== 3. Computed call_func with numeric function names =====
+    print_value msg 2
+    call_func Computed_Calls
+
+    set_str msg ===== 4. Computed goto with numeric labels =====
+    print_value msg 2
+    call_func Computed_Goto
+
+    set_str msg ===== 5. Late-bound operators: one set_condexp line =====
+    print_value msg 2
+    set_var ValA 7
+    set_var ValB 3
+    call_func Show_Ops
+    set_var ValA 0
+    call_func Show_Ops
+
+    set_str msg ===== 6. Late-bound data type: one def_var line =====
+    print_value msg 2
+    set_str TypeStr int
+    call_func Type_Demo
+    set_str TypeStr float
+    call_func Type_Demo
+
+    set_str msg ===== 7. Jumping into the middle of blocks =====
+    print_value msg 2
+    call_func Block_Entry_Demo
 
     set_str msg Demo Completed Successfully
     print_value msg 2
-    goto end_program
+return
 
-# RECOVERY POINT: Non-local jump target
-panic_recovery:
+# --- SCENARIO RUNNER: holds the recovery handlers (ancestor of the failing code) ---
+def_func Run_Scenario
+    set_var Iterations 0
+    set_var CurrentState 1
+    call_func State_Handler
+
+    # Never reached if the non-local goto unwinds the stack as expected
+    set_str msg ERROR - State_Handler returned normally
+    print_value msg 2
+    goto scenario_end
+
+soft_recovery:
+    set_str msg [soft] Handler running in Run_Scenario - intervening frames discarded
+    print_value msg 2
+    goto recovered
+
+hard_recovery:
+    set_str msg [hard] Handler running in Run_Scenario - intervening frames discarded
+    print_value msg 2
+
+recovered:
+    # Dispatch through the THIRD entry of the jump table
     set_var CurrentState 2
-    set_str msg Initiating Recovery Sequence
-    print_value msg 2
-    set_str msg Recovery Complete Shutting Down  
-    print_value msg 2
+    call_func State_Handler
 
-end_program:
+scenario_end:
 return
 
 # --- STATE DISPATCHER ---
@@ -67,7 +144,8 @@ SCANNING:
     goto finish_dispatch
 
 ERROR_RECOVERY:
-    # This state handled by panic_recovery jump
+    set_str msg System is in ERROR_RECOVERY - reached via jump table index 2
+    print_value msg 2
     goto finish_dispatch
 
 finish_dispatch:
@@ -77,36 +155,194 @@ return
 def_func Deep_Hardware_Check
     add_var Iterations 1
 
-    set_condexp Iterations == 3
+    set_condexp Iterations == FailAt
     do_if Condexp
-        set_str msg !!! HARDWARE FAILURE DETECTED !!!
+        set_str msg !!! HARDWARE FAILURE DETECTED at depth
+        add_var msg Space
+        add_var msg Iterations
         print_value msg 2
-        # PANIC JUMP: Bypasses 'return', jumps to label in 'main'
-        goto panic_recovery
+        # PANIC JUMP: the target label is held in the variable Handler
+        goto Handler
     else
-        set_str msg Hardware Check Passed
+        set_str msg Hardware Check Passed at depth
+        add_var msg Space
+        add_var msg Iterations
         print_value msg 2
         call_func Deep_Hardware_Check
     enddo
 return
 
+# --- 3. COMPUTED CALLS: function names are the numbers 100, 101, 102 ---
+def_func Computed_Calls
+    set_var FnIdx 0
+    set_condexp FnIdx < 3
+    loop_while Condexp
+        set_var FnNum 100
+        add_var FnNum FnIdx
+        call_func FnNum
+        add_var FnIdx 1
+        set_condexp FnIdx < 3
+    endloop
+return
+
+def_func 100
+    set_str msg (3) inside the function named 100
+    print_value msg 2
+return
+
+def_func 101
+    set_str msg (3) inside the function named 101
+    print_value msg 2
+return
+
+def_func 102
+    set_str msg (3) inside the function named 102
+    print_value msg 2
+return
+
+# --- 4. COMPUTED GOTO: label names are the numbers 200, 201, 202 ---
+def_func Computed_Goto
+    set_var LblIdx 0
+    set_condexp LblIdx < 3
+    loop_while Condexp
+        set_var LblNum 200
+        add_var LblNum LblIdx
+        goto LblNum
+    200:
+        set_str msg (4) landed on numeric label 200
+        print_value msg 2
+        goto cg_next
+    201:
+        set_str msg (4) landed on numeric label 201
+        print_value msg 2
+        goto cg_next
+    202:
+        set_str msg (4) landed on numeric label 202
+        print_value msg 2
+    cg_next:
+        add_var LblIdx 1
+        set_condexp LblIdx < 3
+    endloop
+return
+
+# --- 5. LATE-BOUND OPERATORS: the set_condexp line below is executed with six different operators ---
+def_func Show_Ops
+    set_var OpIdx 0
+    set_condexp OpIdx < NOps
+    loop_while Condexp
+        set_condexp ValA Ops[OpIdx] ValB
+        set_str msg (5)
+        add_var msg Space
+        add_var msg ValA
+        add_var msg Space
+        add_var msg Ops[OpIdx]
+        add_var msg Space
+        add_var msg ValB
+        add_var msg Space
+        cat_str msg =>
+        add_var msg Space
+        add_var msg Condexp
+        print_value msg 2
+        add_var OpIdx 1
+        set_condexp OpIdx < NOps
+    endloop
+return
+
+# --- 6. LATE-BOUND DATA TYPE: the def_var line below creates an int, then a float ---
+def_func Type_Demo
+    def_var TypeStr TypedVar 7
+    div_var TypedVar 2
+    set_str msg (6) TypedVar created as
+    add_var msg Space
+    add_var msg TypeStr
+    add_var msg Space
+    cat_str msg - 7 / 2 gives
+    add_var msg Space
+    add_var msg TypedVar
+    print_value msg 2
+    undef_var TypedVar
+return
+
+# --- 7. JUMPING INTO BLOCKS ---
+def_func Block_Entry_Demo
+    # (a) jump into the middle of a loop_while body, bypassing its test
+    set_str msg (a) jumping into the body of a loop_while
+    print_value msg 2
+    set_var Cnt 0
+    goto in_loop_body
+    set_condexp Cnt < 3
+    loop_while Condexp
+        set_str msg (a) top of loop body
+        print_value msg 2
+    in_loop_body:
+        add_var Cnt 1
+        set_str msg (a) reached in_loop_body label, Cnt =
+        add_var msg Space
+        add_var msg Cnt
+        print_value msg 2
+        set_condexp Cnt < 3
+    endloop
+    set_str msg (a) after endloop
+    print_value msg 2
+
+    # (b) jump into the if-part of a do_if whose condition is false
+    set_str msg (b) jumping into the if-part of a do_if whose condition is false
+    print_value msg 2
+    set_condexp 1 == 0
+    goto in_if_part
+    do_if Condexp
+        set_str msg (b) top of if-part
+        print_value msg 2
+    in_if_part:
+        set_str msg (b) landed inside the if-part
+        print_value msg 2
+    else
+        set_str msg (b) ERROR - else-part ran
+        print_value msg 2
+    enddo
+    set_str msg (b) after enddo
+    print_value msg 2
+
+    # (c) jump into the else-part of a do_if whose condition is true
+    set_str msg (c) jumping into the else-part of a do_if whose condition is true
+    print_value msg 2
+    set_condexp 1 == 1
+    goto in_else_part
+    do_if Condexp
+        set_str msg (c) ERROR - if-part ran
+        print_value msg 2
+    else
+        set_str msg (c) top of else-part
+        print_value msg 2
+    in_else_part:
+        set_str msg (c) landed inside the else-part
+        print_value msg 2
+    enddo
+    set_str msg (c) after enddo
+    print_value msg 2
+return
 
 exit
 
 # --- AI SCRATCHPAD & PERSISTENT MEMORY ---
 # The interpreter ignores everything in this zone.
-# AI agents use this area for planning and state auditing.
 
 {
   "script_metadata": {
-    "version": "1.0",
-    "description": "State Machine with Panic Recovery",
-    "ai_features_used": ["Jump Table", "Non-local Goto", "Recursive Depth Check"]
+    "version": "2.0",
+    "description": "Run-time selected control flow demo: jump table, variable handler label, computed call/goto, late-bound operators and type, jumping into blocks",
+    "ai_features_used": ["Jump Table", "Non-local Goto", "Variable Handler Label", "Computed call_func", "Computed goto", "Late-bound operator", "Late-bound data type", "Jump into block"]
   },
-  "state_definitions": {
-    "0": "IDLE - System waiting for command",
-    "1": "SCANNING - Active hardware loop",
-    "2": "ERROR_RECOVERY - Post-panic cleanup state"
-  },
-  "execution_notes": "The recursive hardware check is set to trigger a panic at Iterations == 3. This verifies the stack-bypass logic."
+  "expected_behaviour": {
+    "1": "IDLE printed once",
+    "2": "Checks pass at depths 1 and 2, failure at depth 3, soft handler runs in Run_Scenario, then ERROR_RECOVERY state is dispatched via the table, then Run_Scenario returns normally to main",
+    "2b": "Check passes at depth 1, failure at depth 2, hard handler runs, ERROR_RECOVERY dispatched, return to main",
+    "3": "functions 100, 101, 102 each called once",
+    "4": "numeric labels 200, 201, 202 each reached once",
+    "5": "for 7 and 3: == 0, > 1, < 0, != 1, && 1, || 1; for 0 and 3: == 0, > 0, < 1, != 1, && 0, || 1",
+    "6": "int gives 3, float gives 3.5",
+    "7a": "first pass starts at the label (no 'top of loop body' line), then Cnt = 1, 2, 3, then after endloop",
+    "7b": "landed inside the if-part, no else-part, after enddo",
+    "7c": "landed inside the else-part, no if-part, after enddo"
+  }
 }
